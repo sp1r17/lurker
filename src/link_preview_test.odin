@@ -4,13 +4,15 @@ import "core:testing"
 
 @(test)
 only_public_addresses_are_public :: proc(t: ^testing.T) {
-	for ip in ([]string{"8.8.8.8", "151.101.1.69", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"}) {
+	for ip in ([]string{"8.8.8.8", "151.101.1.69", "172.32.0.1", "100.128.0.1", "198.20.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1"}) {
 		testing.expectf(t, ip_is_public(ip), "%s should be public", ip)
 	}
 	for ip in ([]string {
 		"127.0.0.1", "10.1.2.3", "192.168.1.1", "172.16.0.1", "172.31.255.255", "169.254.169.254", "100.64.0.1", "0.0.0.0",
 		"224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "fc12::1", "ff02::1", "::ffff:192.168.1.1",
-		"::ffff:127.0.0.1", "", "not an address",
+		"::ffff:127.0.0.1", "198.18.0.1", "198.19.255.255", "192.0.0.8", "192.0.2.1", "198.51.100.1", "203.0.113.9",
+		"192.88.99.1", "64:ff9b::7f00:1", "64:ff9b::c0a8:101", "64:ff9b:1::a00:1", "2002:c0a8:101::1", "2002:7f00:1::",
+		"2001:0:4136:e378::1", "2001:db8::1", "", "not an address",
 	}) {
 		testing.expectf(t, !ip_is_public(ip), "%s shouldn't be public", ip)
 	}
@@ -25,7 +27,7 @@ pages_describe_themselves :: proc(t: ^testing.T) {
 <META PROPERTY="og:description" CONTENT="Line one
    line two &#x27;quoted&#x27;">
 <meta data-name="x" name=og:site_name content=Example>
-<meta property="og:image" content="/img/cover.png">
+<meta property="og:image" content="//i.ytimg.com/vi/x/hqdefault.jpg">
 </head><body><meta property="og:title" content="not in the head"></body></html>`
 	p := parse_page_preview(page, "https://www.example.com/a/b?c=d")
 	defer link_preview_destroy(p)
@@ -33,7 +35,13 @@ pages_describe_themselves :: proc(t: ^testing.T) {
 	testing.expect_value(t, p.title, `Rock & Roll — "live"`)
 	testing.expect_value(t, p.description, "Line one line two 'quoted'")
 	testing.expect_value(t, p.site, "Example")
-	testing.expect_value(t, p.image_url, "https://www.example.com/img/cover.png")
+	testing.expect_value(t, p.image_url, "https://i.ytimg.com/vi/x/hqdefault.jpg")
+
+	// A picture from anywhere else isn't shown; the text still is.
+	elsewhere := parse_page_preview(`<head><meta property="og:title" content="T"><meta property="og:image" content="/cover.png"></head>`, "https://example.com/")
+	defer link_preview_destroy(elsewhere)
+	testing.expect_value(t, elsewhere.state, Link_Preview_State.Ready)
+	testing.expect_value(t, elsewhere.image_url, "")
 
 	plain := parse_page_preview(`<html><head><title> Just a  title </title></head></html>`, "https://blog.example.org/post")
 	defer link_preview_destroy(plain)
@@ -101,4 +109,30 @@ api_previews_parse :: proc(t: ^testing.T) {
 	testing.expect_value(t, yt.description, "Channel")
 	_, empty := parse_clip_preview(transmute([]byte)string(`{"data":[]}`))
 	testing.expect(t, !empty)
+}
+
+@(test)
+preview_pictures_come_from_known_hosts :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	for url in ([]string {
+		"https://static-cdn.jtvnw.net/cf_vods/x/thumb.jpg",
+		"https://i.ytimg.com/vi/x/hqdefault.jpg",
+		"https://I9.YTIMG.COM/vi/x.jpg",
+		"https://pbs.twimg.com/media/x.jpg",
+		"https://shared.akamai.steamstatic.com/x.jpg",
+	}) {
+		testing.expectf(t, preview_image_allowed(url), "%s should be allowed", url)
+	}
+	for url in ([]string {
+		"http://i.ytimg.com/vi/x.jpg",
+		"https://notytimg.com/x.jpg",
+		"https://ytimg.com.evil.example/x.jpg",
+		"https://i.ytimg.com@evil.example/x.jpg",
+		"https://i.ytimg.com:8443/x.jpg",
+		"https://i.imgur.com/x.png",
+		"https://example.com/x.png",
+		"",
+	}) {
+		testing.expectf(t, !preview_image_allowed(url), "%s shouldn't be allowed", url)
+	}
 }

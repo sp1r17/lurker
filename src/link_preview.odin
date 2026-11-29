@@ -10,6 +10,11 @@ import "core:strings"
 // chat shows its page's title, description and picture. Lurker fetches the page
 // itself, from public addresses only (http_request's public_only); Twitch clips
 // and videos come from Twitch's API, YouTube's from its oEmbed.
+//
+// Pictures only come from PREVIEW_IMAGE_HOSTS: sites that make their own images
+// (thumbnails) or re-encode what's uploaded, so a file crafted to break an image
+// decoder doesn't reach Lurker's as it was sent. Elsewhere, the preview is its
+// text. They're kept in memory only, the last PREVIEW_IMAGES_KEPT of them.
 
 // How much of a page is read for its head, and how long it's given.
 LINK_PREVIEW_MAX_BYTES :: 512 * 1024
@@ -19,6 +24,22 @@ LINK_PREVIEW_KEEP :: 200
 LINK_PREVIEW_WIDTH :: 340
 LINK_PREVIEW_IMAGE_HEIGHT :: 190
 LINK_PREVIEW_TITLE_MAX :: 200
+PREVIEW_IMAGES_KEPT :: 16
+
+// Where preview pictures may come from, with their subdomains: Twitch's and
+// YouTube's thumbnails, and sites that re-encode uploads.
+@(rodata)
+PREVIEW_IMAGE_HOSTS := [?]string {
+	"static-cdn.jtvnw.net",
+	"clips-media-assets2.twitch.tv",
+	"ytimg.com",
+	"pbs.twimg.com",
+	"preview.redd.it",
+	"external-preview.redd.it",
+	"media.discordapp.net",
+	"opengraph.githubassets.com",
+	"steamstatic.com",
+}
 LINK_PREVIEW_DESCRIPTION_MAX :: 300
 
 Link_Preview_State :: enum {
@@ -44,13 +65,68 @@ Link_Previews :: struct {
 	// The link the mouse is on, and since when (Assets.now_ms). Owned.
 	hovered: string,
 	since:   int,
+	// The pictures shown lately, oldest first, kept loaded (owned).
+	images:  [dynamic]string,
 }
 
+// At quitting, after the images themselves are gone: only frees what's its own.
 link_previews_destroy :: proc(l: ^Link_Previews) {
 	link_previews_forget(l)
 	delete(l.by_url)
 	delete(l.hovered)
+	for url in l.images {
+		delete(url)
+	}
+	delete(l.images)
 	l^ = {}
+}
+
+// Whether a preview may show the picture at `url`: over https, from one of
+// PREVIEW_IMAGE_HOSTS.
+preview_image_allowed :: proc(url: string) -> bool {
+	if !strings.has_prefix(url, "https://") {
+		return false
+	}
+	_, _, rest := strings.partition(url, "://")
+	host := rest
+	if end := strings.index_any(rest, "/?#"); end >= 0 {
+		host = rest[:end]
+	}
+	// No "user@" or ":port" games.
+	if strings.contains_any(host, "@:") {
+		return false
+	}
+	host = ascii_lower(host)
+	for allowed in PREVIEW_IMAGE_HOSTS {
+		if host == allowed || strings.has_suffix(host, allowed) && host[len(host) - len(allowed) - 1] == '.' {
+			return true
+		}
+	}
+	return false
+}
+
+// The picture for a preview, loaded into memory and kept among the last
+// PREVIEW_IMAGES_KEPT shown; older ones are let go.
+@(private = "file")
+preview_image :: proc(app: ^App, url: string) -> ^Image {
+	l := &app.previews
+	a := &app.assets
+	for kept, i in l.images {
+		if kept == url {
+			// The newest now.
+			ordered_remove(&l.images, i)
+			append(&l.images, kept)
+			return image_get(&a.images, &a.jobs, url, 2, cache = false, public_only = true)
+		}
+	}
+	append(&l.images, strings.clone(url))
+	if len(l.images) > PREVIEW_IMAGES_KEPT {
+		oldest := l.images[0]
+		ordered_remove(&l.images, 0)
+		image_release(&a.images, oldest)
+		delete(oldest)
+	}
+	return image_get(&a.images, &a.jobs, url, 2, cache = false, public_only = true)
 }
 
 @(private = "file")
@@ -147,6 +223,9 @@ finish_link_preview_job :: proc(app: ^App, p: ^Link_Preview_Job) {
 fetch_link_preview :: proc(url, client_id, token: string) -> (p: Link_Preview) {
 	p.state = .Failed
 	if image_link(url) {
+		if !preview_image_allowed(url) {
+			return
+		}
 		return {state = .Ready, image_url = strings.clone(url), site = strings.clone(link_host(url))}
 	}
 	if token != "" {
@@ -239,6 +318,9 @@ parse_page_preview :: proc(html: string, url: string) -> (p: Link_Preview) {
 	title := html_text(og_title if og_title != "" else plain_title, LINK_PREVIEW_TITLE_MAX)
 	description := html_text(og_description if og_description != "" else plain_description, LINK_PREVIEW_DESCRIPTION_MAX)
 	image := resolve_link(html_text(og_image, 2048), url)
+	if !preview_image_allowed(image) {
+		image = ""
+	}
 	if title == "" && description == "" && image == "" {
 		return
 	}
@@ -584,8 +666,8 @@ draw_link_preview :: proc(app: ^App, p: ^Link_Preview, link, bounds: Rect) {
 	// LINK_PREVIEW_IMAGE_HEIGHT; a 16:9 space is kept while it loads.
 	image: ^Image
 	image_h: f32
-	if p.image_url != "" {
-		image = image_get(&a.images, &a.jobs, p.image_url, 2, public_only = true)
+	if p.image_url != "" && preview_image_allowed(p.image_url) {
+		image = preview_image(app, p.image_url)
 		switch image.state {
 		case .Ready, .Evicted, .Loading:
 			if image.state == .Ready && image.size.x > 0 {
