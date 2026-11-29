@@ -33,6 +33,10 @@ pre-roll or mid-roll ads.
   own, and hide people's messages, in Settings or with `/highlight` and `/ignore`
 - User cards with everything someone said in the chat; moderators can time out,
   ban and delete from them, or with `/timeout`, `/ban` and `/clear`
+- Twitch's chat commands: `/vip`, `/shoutout`, `/announce`, `/slow`,
+  `/followers`, `/subscribers` and `/emoteonly` for moderators; `/mod`, `/raid`
+  and `/poll question | choice | choice` for the streamer; `/color` and
+  `/marker` for everyone (type `/` and Enter for the full list)
 - Whispers show in the chat you're watching; send one with `/w name message`
 - Hover a stream card for its full title, or an emote or badge for its name
 - Sort streams by viewers, start time, name or category; live cards show how
