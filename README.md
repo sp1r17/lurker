@@ -22,8 +22,9 @@ pre-roll or mid-roll ads.
 
 - Browse followed channels (live and offline), top streams and categories, and
   search channels and categories; reruns their channels tag as such are marked
-- Chat with 7TV, BTTV and FFZ emotes, badges, replies and an emote picker; open
-  other channels' chats as splits beside the video
+- Chat with 7TV, BTTV and FFZ emotes, badges, replies and an emote picker, and
+  the GIPHY GIFs Twitch lets some channels' subscribers send; open other
+  channels' chats as splits beside the video
 - Recent chat history on joining, clickable links, reply threads (click a reply's
   "Replying to" line), and the chat's modes (slow, subscribers only...) above the
   chat box

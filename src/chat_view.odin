@@ -27,6 +27,8 @@ EMOTE_HEIGHT :: 28
 BADGE_HEIGHT :: 18
 // Emoji are sized to sit in a line of text.
 EMOJI_HEIGHT :: 21
+// A GIF in chat (Fragment.gif), no wider than the chat.
+GIF_HEIGHT :: 112
 // How far an emote may stick out above and below its line, as on twitch.tv, so
 // lines with emotes are barely taller than lines of text.
 EMOTE_OVERHANG :: 3
@@ -1081,6 +1083,8 @@ Item_Hint :: enum {
 	Badge,
 	Emote,
 	Room,
+	// A GIF (`text` is its title in brackets).
+	Gif,
 }
 
 // A message laid out for one width, scale and text size. Images that finish loading can change
@@ -1238,6 +1242,22 @@ message_layout_into :: proc(a: ^Assets, channel: ^Emotes, m: ^Chat_Message, l: ^
 			put_words(&b, .Regular, text_color, f.text, f.attached)
 			b.links = false
 		case .Emote:
+			if f.gif {
+				// From GIPHY, scaled down to its size here when it's decoded.
+				image := image_get(&a.images, &a.jobs, f.url_1x, pixel_scale, public_only = true, max_height = int(GIF_HEIGHT * pixel_scale * a.renderer.text_scale))
+				if image.state == .Failed {
+					put_words(&b, .Regular, text_color, f.text, f.attached)
+					continue
+				}
+				space(&b, .Regular)
+				size := image_size(&b, image, GIF_HEIGHT)
+				if size.x > width {
+					size *= width / size.x
+				}
+				place(&b, {kind = .Image, image = image}, size.x, size.y, 0)
+				hint_last(&b, {hint = .Gif, text = f.text})
+				continue
+			}
 			image := image_get(&a.images, &a.jobs, f.url_2x if pixel_scale > 1 && f.url_2x != "" else f.url_1x, pixel_scale)
 			switch {
 			case image.state == .Failed:
@@ -1481,6 +1501,10 @@ draw_chat_tooltip :: proc(a: ^Assets, v: ^Chat_View, view_rect, bounds: Rect, x,
 	case .Room:
 		title, detail = item.text, "Shared Chat"
 		height = TOOLTIP_BADGE_HEIGHT
+	case .Gif:
+		// Shown full size already: just what it is.
+		title, detail = strings.trim_suffix(strings.trim_prefix(item.text, "["), "]"), "GIF via GIPHY"
+		height = 0
 	}
 
 	r := &a.renderer
