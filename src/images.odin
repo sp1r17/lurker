@@ -43,6 +43,9 @@ Image :: struct {
 	// From an address anyone could post (a link preview's picture): only
 	// downloaded from a public address (http_request's public_only).
 	public_only: bool,
+	// Frames taller than this (pixels; 0 for any) are scaled down to it when
+	// decoded: a chat GIF needn't take the memory of its full size.
+	max_height:  int,
 	// Image pixels per logical pixel: 2 for a 2x image fetched for a high-DPI screen.
 	pixel_scale: f32,
 	// In logical pixels; kept through eviction, so nothing moves when it's
@@ -115,7 +118,7 @@ image_release :: proc(images: ^Images, url: string) {
 
 // Returns the image for `url`, starting its download the first time it's asked for.
 // `cache` keeps it on disk for later runs: only for URLs whose image never changes.
-image_get :: proc(images: ^Images, jobs: ^Jobs, url: string, pixel_scale: f32, cache := true, public_only := false) -> ^Image {
+image_get :: proc(images: ^Images, jobs: ^Jobs, url: string, pixel_scale: f32, cache := true, public_only := false, max_height := 0) -> ^Image {
 	if image, ok := images.by_url[url]; ok {
 		image_use(jobs, image)
 		return image
@@ -124,10 +127,11 @@ image_get :: proc(images: ^Images, jobs: ^Jobs, url: string, pixel_scale: f32, c
 	image.url = strings.clone(url)
 	image.cache = cache
 	image.public_only = public_only
+	image.max_height = max_height
 	image.pixel_scale = pixel_scale
 	image.used = true
 	images.by_url[image.url] = image
-	jobs_add(jobs, run_image_job, Image_Job{url = strings.clone(url), image = image, cache = cache, public_only = public_only})
+	jobs_add(jobs, run_image_job, Image_Job{url = strings.clone(url), image = image, cache = cache, public_only = public_only, max_height = max_height})
 	return image
 }
 
@@ -137,7 +141,7 @@ image_use :: proc(jobs: ^Jobs, image: ^Image) {
 	image.used = true
 	if image.state == .Evicted {
 		image.state = .Loading
-		jobs_add(jobs, run_image_job, Image_Job{url = strings.clone(image.url), image = image, cache = true, public_only = image.public_only})
+		jobs_add(jobs, run_image_job, Image_Job{url = strings.clone(image.url), image = image, cache = true, public_only = image.public_only, max_height = image.max_height})
 	}
 }
 
@@ -192,6 +196,7 @@ Image_Job :: struct {
 	url:    string,
 	cache:  bool,
 	public_only: bool,
+	max_height: int,
 	// Only for the main thread; the worker leaves it alone.
 	image:  ^Image,
 	ok:     bool,
@@ -271,6 +276,10 @@ run_image_job :: proc(job: ^Job) {
 		log.warnf("image %s: decoded to %d × %d, %d frames: too big to show", p.url, p.size.x, p.size.y, len(frames))
 		return
 	}
+	decoded_size := p.size
+	if p.max_height > 0 && int(p.size.y) > p.max_height {
+		p.size = {max(1, i32(f32(p.size.x) * f32(p.max_height) / f32(p.size.y) + 0.5)), i32(p.max_height)}
+	}
 	for decoded, i in frames {
 		frame := decoded
 		if frame.format != .RGBA32 {
@@ -282,8 +291,19 @@ run_image_job :: proc(job: ^Job) {
 		defer if frame != decoded {
 			sdl.DestroySurface(frame)
 		}
-		if frame.w != p.size.x || frame.h != p.size.y {
+		if frame.w != decoded_size.x || frame.h != decoded_size.y {
 			return
+		}
+		if p.size != decoded_size {
+			scaled := sdl.ScaleSurface(frame, p.size.x, p.size.y, .LINEAR)
+			if scaled == nil {
+				return
+			}
+			if frame != decoded {
+				sdl.DestroySurface(frame)
+			}
+			// The deferred destroy frees this one now.
+			frame = scaled
 		}
 
 		row := int(frame.w) * 4
