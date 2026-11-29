@@ -46,6 +46,8 @@ pre-roll or mid-roll ads.
   and `/poll question | choice | choice` for the streamer; `/color` and
   `/marker` for everyone (type `/` and Enter for the full list)
 - Whispers show in the chat you're watching; send one with `/w name message`
+- More than one account: add others in Settings → Account and switch between
+  them there
 - Streamer mode hides whispers (until it's off), link previews, your account's
   name and the sign-in code, and mutes the mention sound: on, off, or while OBS
   is running (not in the Flatpak, which can't see other programs)

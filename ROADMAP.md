@@ -124,7 +124,7 @@ Chat, catching up with Chatterino:
   through Twitch's API) (done)
 - Streamer mode: hides whispers, link previews and your account's details
   while you stream (done)
-- More than one account, switching between them
+- More than one account, switching between them (done)
 - Custom commands, and changing keyboard shortcuts
 - Saving chats to log files
 

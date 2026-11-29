@@ -63,6 +63,11 @@ auth_path :: proc() -> (path: string, ok: bool) {
 		joined, join_err := filepath.join({auth_dir_override, "auth.json"}, context.temp_allocator)
 		return joined, join_err == nil
 	}
+	// Tests run side by side: one without its own folder never reaches the real
+	// sign-in, even while another's override comes and goes.
+	when ODIN_TEST {
+		return "", false
+	}
 	dir, err := os.user_config_dir(context.temp_allocator)
 	if err != nil {
 		return "", false
