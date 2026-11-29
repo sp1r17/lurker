@@ -73,7 +73,6 @@ streamlink_start :: proc(
 // Writes the sign-in for streamlink to a config file only the user can read:
 // arguments would show the token to everyone on the machine (ps). Returns its path,
 // allocated with the temp allocator.
-@(private = "file")
 write_streamlink_config :: proc(client_id, token: string) -> (path: string, ok: bool) {
 	auth_file := auth_path() or_return
 	dir := filepath.dir(auth_file)

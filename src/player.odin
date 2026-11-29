@@ -283,6 +283,13 @@ player_load :: proc(p: ^Player, url: string, low_latency := false, buffer_ms := 
 	load_with_options(p, url, options[:])
 }
 
+// Plays `url` to be looked at only (a preview): no audio track decoded at all,
+// and no cache.
+player_load_silent :: proc(p: ^Player, url: string) {
+	stats_reset(&p.stats)
+	load_with_options(p, url, {"aid=no", "cache=no", "demuxer-max-bytes=4MiB"})
+}
+
 // Plays `url` from `start` seconds in (for a past broadcast). With
 // `online_segments`, `url` is a local playlist whose segments are on the web,
 // which FFmpeg only fetches from a local playlist when told to.

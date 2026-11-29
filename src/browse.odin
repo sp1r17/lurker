@@ -1378,6 +1378,10 @@ draw_stream_list :: proc(app: ^App, l: ^Stream_List, content: Rect, empty_messag
 	tooltip: Rect
 	tooltip_title: string
 	clip_begin(r, content)
+	previewed := false
+	defer if !previewed {
+		preview_unhover(app)
+	}
 	for s, i in l.streams {
 		col := i % columns
 		row := i / columns
@@ -1410,6 +1414,11 @@ draw_stream_list :: proc(app: ^App, l: ^Stream_List, content: Rect, empty_messag
 			draw_image(r, texture, thumb, {255, 255, 255, 90} if grayed else {255, 255, 255, 255})
 		} else {
 			draw_rect(r, thumb, BROWSE_PLACEHOLDER)
+		}
+		// The stream itself, muted, over it, once the mouse rests on the card.
+		if i == b.hovered {
+			previewed = true
+			preview_draw(app, s.user_login, thumb)
 		}
 
 		// Viewer count over the thumbnail's bottom left, with a red live dot.

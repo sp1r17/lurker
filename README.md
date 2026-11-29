@@ -57,7 +57,8 @@ pre-roll or mid-roll ads.
   is running (not in the Flatpak, which can't see other programs)
 - Hover a stream card for its full title, or an emote or badge for its name
 - Sort streams by viewers, start time, name or category; live cards show how
-  long the stream has been live
+  long the stream has been live, and resting the mouse on one plays it there,
+  muted
 - A History tab with the streams, videos and clips you've watched
 - Each channel's past broadcasts, highlights, uploads and clips, with chat replay,
   chapters, seek-bar previews, playback speed, and resuming where you left off

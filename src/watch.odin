@@ -214,6 +214,7 @@ watch_start :: proc(app: ^App, channel: string, restore := true, info: ^Stream =
 	if app.screen == .Watch {
 		watch_stop(app)
 	}
+	preview_unhover(app)
 	app.session += 1
 	w := &app.watch
 	w^ = {

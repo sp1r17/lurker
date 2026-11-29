@@ -130,6 +130,8 @@ App :: struct {
 	chat_wake_event: u32,
 	// Pushed when the EventSub listener has news (eventsub.odin).
 	eventsub_event:  u32,
+	// The stream previewed under the mouse while browsing (preview.odin).
+	preview:         Preview,
 	// Chat lines waiting to be written to log files (chat_logs.odin).
 	chat_logs:       Chat_Logs,
 	// The action Settings → Shortcuts is waiting for a key for (bindings.odin).
@@ -258,6 +260,8 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 		return false
 	}
 	defer player_destroy(&app.player)
+	// Before the window's GL context goes, as the player's does.
+	defer preview_destroy(&app.preview)
 
 	defer images_destroy(&a.images)
 	defer emotes_destroy(&a.emotes)
@@ -651,6 +655,12 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 	case u32(e.type) == app.notifications.click_event:
 		notifications_clicked(app)
 		redraw^ = true
+	case app.preview.ready && u32(e.type) == app.preview.player.events_event:
+		preview_events(app)
+	case app.preview.ready && u32(e.type) == app.preview.player.redraw_event:
+		if preview_frame(app) {
+			redraw^ = true
+		}
 	case u32(e.type) == app.player.events_event:
 		events := player_handle_events(&app.player)
 		if .Shutdown in events {
@@ -747,6 +757,8 @@ finish_jobs :: proc(app: ^App) {
 			finish_streamer_job(app, &p)
 		case Chat_Log_Job:
 			finish_chat_log_job(app, &p)
+		case Preview_Job:
+			finish_preview_job(app, &p)
 		case Qualities_Job:
 			finish_qualities_job(app, &p)
 		case Update_Check_Job:
@@ -832,6 +844,8 @@ draw :: proc(app: ^App) {
 
 	if app.screen == .Watch {
 		watch_prepare(app, screen)
+	} else {
+		preview_prepare(app)
 	}
 	// The font atlas can grow mid-frame, which needs one more pass; so does a menu
 	// opening or moving, so what's behind it is drawn knowing where it is.
