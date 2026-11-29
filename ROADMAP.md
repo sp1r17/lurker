@@ -95,7 +95,7 @@ New:
   few seconds, saving the last minute to a file, speeding up slightly to catch
   up when the stream falls behind, and smooth motion on high refresh rate
   screens
-- Themes
+- Themes: Dark or Black (OLED), with an accent colour (done)
 
 Chat, catching up with Chatterino:
 

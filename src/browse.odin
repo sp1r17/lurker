@@ -33,12 +33,12 @@ CATEGORIES_REFRESH_MS :: 5 * 60_000
 // Searching waits for typing to pause this long.
 SEARCH_DELAY_MS :: 300
 
-BROWSE_BACKGROUND :: Color{0x0e, 0x0e, 0x10, 255}
-BROWSE_CARD_HOVER :: Color{0x26, 0x26, 0x2c, 255}
-BROWSE_PLACEHOLDER :: Color{0x1f, 0x1f, 0x23, 255}
+BROWSE_BACKGROUND := Color{0x0e, 0x0e, 0x10, 255}
+BROWSE_CARD_HOVER := Color{0x26, 0x26, 0x2c, 255}
+BROWSE_PLACEHOLDER := Color{0x1f, 0x1f, 0x23, 255}
 BROWSE_TEXT :: Color{0xef, 0xef, 0xf1, 255}
 BROWSE_DIM_TEXT :: Color{0xad, 0xad, 0xb8, 255}
-BROWSE_ACCENT :: Color{0xbf, 0x94, 0xff, 255}
+BROWSE_ACCENT := Color{0xbf, 0x94, 0xff, 255}
 LIVE_RED :: Color{0xeb, 0x04, 0x00, 255}
 // A rerun's dot, where a live stream's is red.
 RERUN_GREY :: Color{0x9a, 0x9a, 0xa2, 255}

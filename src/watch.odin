@@ -9,8 +9,8 @@ import sdl "vendor:sdl3"
 // for 30 minutes, so the app refuses first.
 CHAT_RATE_LIMIT :: 20
 CHAT_RATE_WINDOW_MS :: 30_000
-INPUT_BACKGROUND :: Color{0x26, 0x26, 0x2c, 255}
-SELECTION_BACKGROUND :: Color{0x91, 0x47, 0xff, 110}
+INPUT_BACKGROUND := Color{0x26, 0x26, 0x2c, 255}
+SELECTION_BACKGROUND := Color{0x91, 0x47, 0xff, 110}
 // The chats never take more of the window than this; with many splits, each gets
 // narrower.
 MAX_CHAT_SHARE :: 0.6
@@ -34,10 +34,10 @@ STREAM_END_POLL_MS :: 50
 STREAM_RETRY_MS :: [?]int{5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000}
 MENU_ITEM_HEIGHT :: 34
 MENU_WIDTH :: 160
-MENU_HOVER :: Color{0x3a, 0x3a, 0x44, 255}
+MENU_HOVER := Color{0x3a, 0x3a, 0x44, 255}
 // The part of the volume bar above 100%.
 VOLUME_BOOST :: Color{0xff, 0x9f, 0x43, 255}
-CHAT_TOGGLE_BACKGROUND :: Color{0x18, 0x18, 0x1b, 220}
+CHAT_TOGGLE_BACKGROUND := Color{0x18, 0x18, 0x1b, 220}
 
 Stream_Status :: enum {
 	// Streamlink is starting, or waiting out pre-roll ads.

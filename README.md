@@ -48,6 +48,8 @@ pre-roll or mid-roll ads.
 - Whispers show in the chat you're watching; send one with `/w name message`
 - More than one account: add others in Settings → Account and switch between
   them there
+- Dark or Black (OLED) themes, with a choice of accent colour: purple, blue,
+  green, orange, pink or red
 - Chats saved to log files if you turn it on in Settings: a file per channel per
   day, `[12:34:56] name: message`, in Lurker's data folder (`chat-logs`)
 - Streamer mode hides whispers (until it's off), link previews, your account's

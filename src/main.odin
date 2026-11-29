@@ -293,6 +293,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	player_set_audio_device(&app.player, app.layout.audio_device)
 	player_set_audio_delay(&app.player, app.layout.audio_delay_ms)
 	a.renderer.text_scale = f32(app.layout.text_size) / 100
+	apply_theme(app.layout.theme, app.layout.accent)
 	defer layout_destroy(&app.layout)
 	defer mentions_destroy(&app.mentions)
 	defer link_previews_destroy(&app.previews)

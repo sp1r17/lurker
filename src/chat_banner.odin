@@ -17,8 +17,8 @@ CHAT_BANNER_CHECK_MS :: 20_000
 // A poll choice's bar, the part of it its votes fill, and the leading choice's
 // once the poll has ended.
 POLL_TRACK :: Color{0xff, 0xff, 0xff, 14}
-POLL_FILL :: Color{0x91, 0x47, 0xff, 85}
-POLL_WINNER_FILL :: Color{0x91, 0x47, 0xff, 160}
+POLL_FILL := Color{0x91, 0x47, 0xff, 85}
+POLL_WINNER_FILL := Color{0x91, 0x47, 0xff, 160}
 // Around the choices the user voted for.
 POLL_MINE :: Color{0xff, 0xff, 0xff, 150}
 // A prediction's outcomes, as Twitch colours them.

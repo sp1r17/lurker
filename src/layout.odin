@@ -100,6 +100,9 @@ Layout :: struct {
 	shortcuts:         [Shortcut_Action]Key_Binding,
 	// Chats saved to log files (chat_logs.odin).
 	chat_logs:         bool,
+	// The colours (theme.odin).
+	theme:             Theme,
+	accent:            Accent,
 }
 
 layout_destroy :: proc(l: ^Layout) {
@@ -219,6 +222,8 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 		chat_commands:     []string,
 		shortcuts:         []Saved_Shortcut,
 		chat_logs:         bool,
+		theme:             string,
+		accent:            string,
 	}
 	if json.unmarshal(data, &saved, allocator = context.temp_allocator) != nil {
 		return false
@@ -295,6 +300,8 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 	l.language_hide = saved.language_hide
 	l.streamer_mode = enum_from_name(Streamer_Mode, saved.streamer_mode, Streamer_Mode.Off)
 	l.chat_logs = saved.chat_logs
+	l.theme = enum_from_name(Theme, saved.theme, Theme.Dark)
+	l.accent = enum_from_name(Accent, saved.accent, Accent.Purple)
 	for s in saved.shortcuts {
 		for a in Shortcut_Action {
 			if fmt.tprint(a) == s.action {
@@ -454,7 +461,9 @@ layout_save :: proc(l: ^Layout) {
 		chat_commands:     []string,
 		shortcuts:         []Saved_Shortcut,
 		chat_logs:         bool,
-	}{LAYOUT_VERSION, l.splits, l.volume, l.muted, quality_name(l.quality), l.low_latency, l.raids_off, l.stats, l.chat_sync, l.latency_buffer_ms, l.max_height, fmt.tprint(l.video_enhancement), l.next_clip_off, l.points_off, l.normalize_audio, l.auto_quality_off, l.bonus_off, l.drops_off, l.audio_device, l.audio_delay_ms, l.stream_sort, l.start_view, l.hide_chat, l.text_size, l.notifications_off, l.notify_only, l.notify_changes, l.notify_muted[:], l.notify_chosen[:], l.chat.highlights[:], l.chat.ignored[:], l.chat.ignored_phrases[:], saved_nicknames(l.chat.nicknames[:]), saved_highlights(l.chat.people[:]), saved_highlights(l.chat.badges[:]), l.chat.timestamps, l.chat.highlight_staff, l.chat.hide_bots, l.chat.alternate_lines, l.chat.hide_badges, l.chat.highlight_own, l.chat.separators, l.chat.still_emotes, l.chat.chatter_count, l.chat.mention_sound, l.chat.mention_flash, l.chat.pinned_off, l.chat.prediction_off, l.chat.poll_off, l.chat.mod_buttons_off, l.chat.link_previews, l.chat_overlay, fmt.tprint(l.chat_overlay_position), fmt.tprint(l.chat_overlay_size), fmt.tprint(l.chat_overlay_background), l.chat_overlay_box, l.update_checks_off, l.skipped_version, l.language, l.language_hide, fmt.tprint(l.streamer_mode), l.chat.commands[:], saved_shortcuts(l.shortcuts), l.chat_logs}
+		theme:             string,
+		accent:            string,
+	}{LAYOUT_VERSION, l.splits, l.volume, l.muted, quality_name(l.quality), l.low_latency, l.raids_off, l.stats, l.chat_sync, l.latency_buffer_ms, l.max_height, fmt.tprint(l.video_enhancement), l.next_clip_off, l.points_off, l.normalize_audio, l.auto_quality_off, l.bonus_off, l.drops_off, l.audio_device, l.audio_delay_ms, l.stream_sort, l.start_view, l.hide_chat, l.text_size, l.notifications_off, l.notify_only, l.notify_changes, l.notify_muted[:], l.notify_chosen[:], l.chat.highlights[:], l.chat.ignored[:], l.chat.ignored_phrases[:], saved_nicknames(l.chat.nicknames[:]), saved_highlights(l.chat.people[:]), saved_highlights(l.chat.badges[:]), l.chat.timestamps, l.chat.highlight_staff, l.chat.hide_bots, l.chat.alternate_lines, l.chat.hide_badges, l.chat.highlight_own, l.chat.separators, l.chat.still_emotes, l.chat.chatter_count, l.chat.mention_sound, l.chat.mention_flash, l.chat.pinned_off, l.chat.prediction_off, l.chat.poll_off, l.chat.mod_buttons_off, l.chat.link_previews, l.chat_overlay, fmt.tprint(l.chat_overlay_position), fmt.tprint(l.chat_overlay_size), fmt.tprint(l.chat_overlay_background), l.chat_overlay_box, l.update_checks_off, l.skipped_version, l.language, l.language_hide, fmt.tprint(l.streamer_mode), l.chat.commands[:], saved_shortcuts(l.shortcuts), l.chat_logs, fmt.tprint(l.theme), fmt.tprint(l.accent)}
 	data, err := json.marshal(saved, {pretty = true, use_enum_names = true}, context.temp_allocator)
 	if err != nil {
 		return

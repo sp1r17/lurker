@@ -34,10 +34,10 @@ GIF_HEIGHT :: 112
 EMOTE_OVERHANG :: 3
 BADGE_GAP :: 3
 
-CHAT_BACKGROUND :: Color{0x18, 0x18, 0x1b, 255}
+CHAT_BACKGROUND := Color{0x18, 0x18, 0x1b, 255}
 CHAT_TEXT :: Color{0xde, 0xde, 0xe3, 255}
 CHAT_SYSTEM_TEXT :: Color{0x9a, 0x9a, 0xa3, 255}
-CHAT_MORE_BAR :: Color{0x2a, 0x2a, 0x30, 235}
+CHAT_MORE_BAR := Color{0x2a, 0x2a, 0x30, 235}
 // Chatterino's colour for messages that mention you.
 CHAT_MENTION_BACKGROUND :: Color{0x7f, 0x3f, 0x49, 110}
 CHAT_LINK :: Color{0x8c, 0xb4, 0xff, 255}
@@ -1468,7 +1468,7 @@ put_text :: proc(b: ^Builder, font: Font, color: Color, text: string) {
 	place(b, {kind = .Text, font = font, color = color, text = text, is_name = b.in_name, link = b.link, is_reply = b.in_reply}, w, b.text_h)
 }
 
-CHAT_TOOLTIP_BACKGROUND :: Color{0x0e, 0x0e, 0x10, 245}
+CHAT_TOOLTIP_BACKGROUND := Color{0x0e, 0x0e, 0x10, 245}
 // How tall a hovered emote or badge shows in its tooltip, in logical pixels.
 TOOLTIP_EMOTE_HEIGHT :: 64
 TOOLTIP_BADGE_HEIGHT :: 36
