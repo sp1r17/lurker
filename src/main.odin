@@ -130,6 +130,8 @@ App :: struct {
 	chat_wake_event: u32,
 	// Pushed when the EventSub listener has news (eventsub.odin).
 	eventsub_event:  u32,
+	// The action Settings → Shortcuts is waiting for a key for (bindings.odin).
+	rebinding:       Maybe(Shortcut_Action),
 	// The accounts saved besides the one signed in (accounts.odin).
 	accounts:        [dynamic]Auth,
 	// Mentions from every chat, while Lurker runs (mentions.odin).
@@ -431,6 +433,10 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 			settings_text(app, string(e.text.text))
 			redraw^ = true
 		}
+	case e.type == .KEY_DOWN && app.rebinding != nil && settings_shown(app):
+		// Settings → Shortcuts is waiting for a key.
+		shortcut_capture(app, e.key)
+		redraw^ = true
 	case e.type == .KEY_DOWN && text_size_key(app, e.key):
 		redraw^ = true
 	case e.type == .KEY_DOWN && app.shortcuts_open:
@@ -457,11 +463,16 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		app.shortcuts_open = true
 		redraw^ = true
 	case e.type == .KEY_DOWN:
-		switch e.key.key {
+		// A key the user moved an action to, as that action's own key.
+		key, used := shortcut_translate(app.layout.shortcuts, e.key)
+		if !used {
+			return true
+		}
+		switch key.key {
 		case sdl.K_Q:
 			return false
 		case sdl.K_F:
-			if e.key.mod & SHORTCUT_MOD != {} {
+			if key.mod & SHORTCUT_MOD != {} {
 				// Ctrl+F searches the focused chat, or channels when browsing.
 				if app.screen == .Watch {
 					search_open(app, app.watch.panes[app.watch.focus])
@@ -475,11 +486,11 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		case:
 			switch app.screen {
 			case .Watch:
-				if !watch_key(app, e.key) {
+				if !watch_key(app, key) {
 					return true
 				}
 			case .Browse:
-				switch e.key.key {
+				switch key.key {
 				case sdl.K_ESCAPE:
 					switch {
 					case sign_in_active(app):
@@ -489,7 +500,7 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 						return false
 					}
 				case sdl.K_COMMA:
-					if e.key.mod & SHORTCUT_MOD != {} && app.signed_in {
+					if key.mod & SHORTCUT_MOD != {} && app.signed_in {
 						browse_open_settings(app)
 					}
 				case sdl.K_SLASH, sdl.K_KP_DIVIDE:

@@ -125,7 +125,7 @@ Chat, catching up with Chatterino:
 - Streamer mode: hides whispers, link previews and your account's details
   while you stream (done)
 - More than one account, switching between them (done)
-- Custom commands, and changing keyboard shortcuts
+- Custom commands, and changing keyboard shortcuts (done)
 - Saving chats to log files
 
 ## 1.0: Release candidate

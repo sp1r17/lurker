@@ -33,6 +33,7 @@ settings_window_open :: proc(app: ^App) {
 	if sw.open || !app.signed_in {
 		return
 	}
+	app.rebinding = nil
 	sw.open, sw.placed = true, false
 	app.browse.settings.tip = ""
 	app.browse.language_menu.open = false
