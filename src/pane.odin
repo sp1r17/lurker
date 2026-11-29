@@ -748,6 +748,16 @@ pane_send :: proc(app: ^App, p: ^Chat_Pane) {
 	if text == "" {
 		return
 	}
+	// One of the user's own commands becomes its text, which can be a command too.
+	if strings.has_prefix(text, "/") {
+		if expanded, is_custom := expand_custom_command(app.layout.chat.commands[:], text, p.channel, app.auth.login if app.signed_in else ""); is_custom {
+			if expanded == "" {
+				input_clear(&p.boxes[.Chat])
+				return
+			}
+			text = expanded
+		}
+	}
 	if strings.has_prefix(text, "/") && !strings.has_prefix(text, "/me ") {
 		if !pane_command(app, p, text) {
 			pane_notice(app, p, CHAT_COMMANDS_HELP)

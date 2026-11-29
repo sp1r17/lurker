@@ -109,6 +109,8 @@ Chat_Rules :: struct {
 	// Names of the user's own for people, shown in place of theirs
 	// (chat_nicknames.odin).
 	nicknames:       [dynamic]Nickname,
+	// The user's own commands, "/name -> text" (chat_custom.odin).
+	commands:        [dynamic]string,
 	// The time each was sent, before it.
 	timestamps:      bool,
 	// The streamer's and moderators' messages, marked out.
@@ -236,6 +238,10 @@ chat_rules_destroy :: proc(r: ^Chat_Rules) {
 		delete(s)
 	}
 	delete(r.ignored_phrases)
+	for s in r.commands {
+		delete(s)
+	}
+	delete(r.commands)
 	compiled_phrases_destroy(&r.compiled)
 	delete(r.compiled)
 	compiled_phrases_destroy(&r.compiled_ignores)
