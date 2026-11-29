@@ -1,6 +1,8 @@
 package app
 
 import "core:fmt"
+import "core:log"
+import "mpv"
 import "core:strings"
 
 // A live stream's preview, when the mouse rests on its card: muted, its lowest
@@ -29,8 +31,9 @@ Preview :: struct {
 	channel:     string,
 	streamlink:  Streamlink,
 	playing:     bool,
-	// A frame is in to show, over the thumbnail.
+	// A frame is in to show, over the thumbnail; and it's been drawn there.
 	has_frame:   bool,
+	drawn:       bool,
 	// Tries made again for this channel, and when the one playing started
 	// (Assets.now_ms).
 	retries:     int,
@@ -74,6 +77,7 @@ preview_draw :: proc(app: ^App, channel: string, thumb: Rect) {
 		delete(p.channel)
 		p.channel = strings.clone(channel)
 		p.retries = 0
+		log.debugf("preview of %s: starting", log_private(channel))
 		preview_start(app)
 		return
 	}
@@ -84,6 +88,7 @@ preview_draw :: proc(app: ^App, channel: string, thumb: Rect) {
 				a.next_frame_ms = left
 			}
 		} else {
+			log.warnf("preview of %s: no picture after %d s", log_private(p.channel), PREVIEW_START_MS / 1000)
 			preview_failed(app)
 		}
 		return
@@ -95,6 +100,10 @@ preview_draw :: proc(app: ^App, channel: string, thumb: Rect) {
 	// Rendered before the frame's drawing (preview_prepare), as mpv's drawing
 	// would upset the renderer's mid-frame.
 	if p.player.target_size == p.size {
+		if !p.drawn {
+			log.debugf("preview of %s: shown, %d × %d", log_private(p.channel), p.size.x, p.size.y)
+			p.drawn = true
+		}
 		draw_image(&a.renderer, p.player.texture, thumb)
 	} else {
 		// The next frame renders it at this size.
@@ -121,10 +130,14 @@ preview_prepare :: proc(app: ^App) {
 preview_start :: proc(app: ^App) {
 	p := &app.preview
 	if !p.ready {
-		if player_init(&p.player) != .None {
+		if err := player_init(&p.player); err != .None {
+			log.warnf("preview: no player of its own (%v); previews are off", err)
 			p.failed = true
 			return
 		}
+		// Its warnings too, which say why a picture doesn't come (decoding,
+		// drawing).
+		mpv.request_log_messages(p.player.handle, "warn")
 		p.ready = true
 	}
 	command := make([dynamic]string, context.temp_allocator)
@@ -141,6 +154,7 @@ preview_start :: proc(app: ^App) {
 	append(&command, fmt.tprintf("https://twitch.tv/%s", p.channel), "160p,360p,worst")
 	streamlink, started := streamlink_spawn(command[:], output)
 	if !started {
+		log.warnf("preview of %s: streamlink didn't start", log_private(p.channel))
 		return
 	}
 	p.streamlink = streamlink
@@ -180,6 +194,7 @@ preview_halt :: proc(p: ^Preview) {
 	}
 	p.playing = false
 	p.has_frame = false
+	p.drawn = false
 }
 
 // mpv has events for the preview's player: handled, so its queue empties. One
@@ -192,6 +207,7 @@ preview_events :: proc(app: ^App) {
 	}
 	events := player_handle_events(&p.player)
 	if .Ended in events && p.playing {
+		log.warnf("preview of %s: ended%s", log_private(p.channel), "" if p.has_frame else " before its first picture")
 		preview_failed(app)
 	}
 }
@@ -217,6 +233,9 @@ preview_frame :: proc(app: ^App) -> (redraw: bool) {
 		return false
 	}
 	if player_wants_redraw(&p.player) {
+		if !p.has_frame {
+			log.debugf("preview of %s: first picture", log_private(p.channel))
+		}
 		p.has_frame = true
 		return app.screen == .Browse
 	}
