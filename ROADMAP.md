@@ -113,6 +113,7 @@ Chat, catching up with Chatterino:
   (done)
 - Nicknames: your own name for someone, shown in place of theirs (done)
 - Search filters in Ctrl+F: `from:`, `has:link`, `is:mention` and the like
+  (done)
 - Moderation from the chat: timeout, ban and delete buttons on each message,
   AutoMod's held messages to allow or deny, and `/vip`, `/mod`, `/raid`,
   `/shoutout`, `/announce`, `/poll`, `/marker`, `/slow` and `/color`; for

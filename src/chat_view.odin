@@ -499,36 +499,208 @@ chat_view_clear :: proc(v: ^Chat_View) {
 	v.selection = {}
 }
 
-// A parsed chat filter: words the message must contain, and optionally whose it
-// must be ("from:name"). Lowercase, allocated with the temp allocator.
+// What a message can be or have, for filtering the chat by ("is:reply",
+// "has:link").
+Search_Flag :: enum {
+	Link,
+	Emote,
+	Mention,
+	Reply,
+	First,
+	Cheer,
+	Reward,
+	Announcement,
+	Mine,
+	Deleted,
+}
+
+// The filters typed in Ctrl+F's box, and what each one asks for: a flag, or a
+// badge set for the "is:" shorthands.
+@(rodata)
+SEARCH_FILTERS := [?]struct {
+	name:  string,
+	flag:  Search_Flag,
+	badge: string,
+} {
+	{"has:link", .Link, ""},
+	{"has:emote", .Emote, ""},
+	{"is:mention", .Mention, ""},
+	{"is:reply", .Reply, ""},
+	{"is:first", .First, ""},
+	{"is:cheer", .Cheer, ""},
+	{"is:reward", .Reward, ""},
+	{"is:announcement", .Announcement, ""},
+	{"is:mine", .Mine, ""},
+	{"is:deleted", .Deleted, ""},
+	{"is:sub", {}, "subscriber"},
+	{"is:mod", {}, "moderator"},
+	{"is:vip", {}, "vip"},
+	{"is:streamer", {}, "broadcaster"},
+}
+
+// A parsed chat filter: words the message must contain; whose it must be
+// ("from:name", any of them) or mustn't be ("-from:name"); flags and badges it
+// must have, and ones it mustn't ("-is:reply", "-badge:sub"). Lowercase,
+// allocated with the temp allocator.
 Chat_Filter :: struct {
-	words: []string,
-	from:  string,
+	words:      []string,
+	from:       []string,
+	not_from:   []string,
+	flags:      bit_set[Search_Flag],
+	not_flags:  bit_set[Search_Flag],
+	badges:     []string,
+	not_badges: []string,
 }
 
 parse_filter :: proc(filter: string) -> (f: Chat_Filter) {
 	words := make([dynamic]string, context.temp_allocator)
+	from := make([dynamic]string, context.temp_allocator)
+	not_from := make([dynamic]string, context.temp_allocator)
+	badges := make([dynamic]string, context.temp_allocator)
+	not_badges := make([dynamic]string, context.temp_allocator)
 	rest := strings.to_lower(filter, context.temp_allocator)
-	for word in strings.fields_iterator(&rest) {
-		if strings.has_prefix(word, "from:") {
-			f.from = strings.trim_left(word[len("from:"):], "@")
-		} else {
-			append(&words, word)
+	words_loop: for word in strings.fields_iterator(&rest) {
+		// Only filters are negated: "-_-" is still a word to look for.
+		term, negated := word, false
+		if strings.has_prefix(word, "-") && strings.contains_rune(word, ':') {
+			term, negated = word[1:], true
 		}
+		switch {
+		case strings.has_prefix(term, "from:"):
+			name := strings.trim_left(term[len("from:"):], "@")
+			if name != "" {
+				append(&not_from if negated else &from, name)
+			}
+			continue
+		case strings.has_prefix(term, "badge:"):
+			if set := badge_set_name(term[len("badge:"):]); set != "" {
+				append(&not_badges if negated else &badges, set)
+			}
+			continue
+		}
+		for s in SEARCH_FILTERS {
+			if term != s.name {
+				continue
+			}
+			switch {
+			case s.badge != "":
+				append(&not_badges if negated else &badges, s.badge)
+			case negated:
+				f.not_flags += {s.flag}
+			case:
+				f.flags += {s.flag}
+			}
+			continue words_loop
+		}
+		append(&words, word)
 	}
 	f.words = words[:]
+	f.from = from[:]
+	f.not_from = not_from[:]
+	f.badges = badges[:]
+	f.not_badges = not_badges[:]
 	return
 }
 
-// Whether the message is from `from` (by login prefix, display name or
-// nickname) and contains every word, in its text or the sender's name, ignoring
-// case.
+// The flags `m` has, for filtering by them.
+@(private = "file")
+message_flags :: proc(m: ^Chat_Message) -> (flags: bit_set[Search_Flag]) {
+	for frag in m.fragments {
+		switch {
+		case frag.kind == .Emote && !frag.emoji:
+			flags += {.Emote}
+		case frag.kind == .Text && .Link not_in flags:
+			rest := frag.text
+			for word in strings.fields_iterator(&rest) {
+				if _, _, ok := chat_link(word); ok {
+					flags += {.Link}
+					break
+				}
+			}
+		}
+	}
+	if m.mention {
+		flags += {.Mention}
+	}
+	if m.reply_parent != "" || m.reply != "" {
+		flags += {.Reply}
+	}
+	#partial switch m.accent {
+	case .First:
+		flags += {.First}
+	case .Cheer:
+		flags += {.Cheer}
+	case .Reward, .Highlighted:
+		flags += {.Reward}
+	case .Announcement_Blue, .Announcement_Green, .Announcement_Orange, .Announcement_Purple:
+		flags += {.Announcement}
+	}
+	if m.own {
+		flags += {.Mine}
+	}
+	if m.deleted {
+		flags += {.Deleted}
+	}
+	return
+}
+
+// Whether the message carries a badge from set `set` ("subscriber").
+@(private = "file")
+has_badge_set :: proc(m: ^Chat_Message, set: string) -> bool {
+	for badge in m.badges {
+		name, _, _ := strings.partition(badge, "/")
+		if name == set {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether the message passes every part of the filter: from one of the `from`
+// people (by login prefix, display name or nickname) and none of `not_from`;
+// with the flags and badges asked for, and none of those ruled out; and
+// containing every word, in its text or the sender's name, ignoring case.
+// System messages only match words.
 message_matches :: proc(m: ^Chat_Message, f: Chat_Filter, rules: ^Chat_Rules = nil) -> bool {
 	name := strings.to_lower(m.name, context.temp_allocator)
 	nickname := strings.to_lower(shown_name(m, rules), context.temp_allocator)
-	if f.from != "" {
-		if m.kind == .System || (!strings.has_prefix(m.login, f.from) && !strings.has_prefix(name, f.from) && !strings.has_prefix(nickname, f.from)) {
+	filtered := len(f.from) > 0 || len(f.not_from) > 0 || len(f.badges) > 0 || len(f.not_badges) > 0 || f.flags != {} || f.not_flags != {}
+	if filtered {
+		if m.kind == .System {
 			return false
+		}
+		from_them :: proc(m: ^Chat_Message, name, nickname, who: string) -> bool {
+			return strings.has_prefix(m.login, who) || strings.has_prefix(name, who) || strings.has_prefix(nickname, who)
+		}
+		if len(f.from) > 0 {
+			found := false
+			for who in f.from {
+				found ||= from_them(m, name, nickname, who)
+			}
+			if !found {
+				return false
+			}
+		}
+		for who in f.not_from {
+			if from_them(m, name, nickname, who) {
+				return false
+			}
+		}
+		for set in f.badges {
+			if !has_badge_set(m, set) {
+				return false
+			}
+		}
+		for set in f.not_badges {
+			if has_badge_set(m, set) {
+				return false
+			}
+		}
+		if f.flags != {} || f.not_flags != {} {
+			have := message_flags(m)
+			if !(f.flags <= have) || have & f.not_flags != {} {
+				return false
+			}
 		}
 	}
 	if len(f.words) == 0 {
