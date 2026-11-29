@@ -5,7 +5,7 @@ import "core:slice"
 import "core:strconv"
 import "core:strings"
 
-CHAT_COMMANDS_HELP :: "Commands: /me, /w, /color, /marker, /highlight, /unhighlight, /highlights, /ignore, /unignore, /ignores; for moderators /ban, /unban, /timeout, /untimeout, /clear, /vip, /unvip, /shoutout, /announce, /slow, /followers, /subscribers, /emoteonly, /uniquechat (and their \"off\"s); for the streamer /mod, /unmod, /raid, /unraid, /poll, /endpoll"
+CHAT_COMMANDS_HELP :: "Commands: /me, /w, /mentions, /color, /marker, /highlight, /unhighlight, /highlights, /ignore, /unignore, /ignores; for moderators /ban, /unban, /timeout, /untimeout, /clear, /vip, /unvip, /shoutout, /announce, /slow, /followers, /subscribers, /emoteonly, /uniquechat (and their \"off\"s); for the streamer /mod, /unmod, /raid, /unraid, /poll, /endpoll"
 
 // Runs a command typed in the chat box, other than /me (which is sent). Returns
 // false if `text` isn't one.
@@ -138,6 +138,8 @@ pane_command :: proc(app: ^App, p: ^Chat_Pane, text: string) -> bool {
 			return true
 		}
 		mod_request(app, p, .Chat_Settings, details = {settings = settings})
+	case "/mentions":
+		mentions_toggle(app)
 	case "/w", "/whisper":
 		target, _, message := strings.partition(arg, " ")
 		login := strings.to_lower(strings.trim_left(target, "@"), context.temp_allocator)
