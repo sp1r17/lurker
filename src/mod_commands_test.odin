@@ -87,3 +87,33 @@ twitch_answers_are_read :: proc(t: ^testing.T) {
 	testing.expect_value(t, marker_position(transmute([]byte)string(`{"data":[{"id":"1","position_seconds":244}]}`)), 244)
 	testing.expect_value(t, marker_position(transmute([]byte)string(`nope`)), 0)
 }
+
+// Moderation buttons show on others' chat messages in chats the user
+// moderates, and take clicks except where the messages are hidden.
+@(test)
+mod_buttons_show_and_take_clicks :: proc(t: ^testing.T) {
+	v: Chat_View
+	defer chat_view_destroy(&v)
+	other := Chat_Message{kind = .Chat, login = "someone"}
+	mine := Chat_Message{kind = .Chat, login = "me", own = true}
+	sys := Chat_Message{kind = .System}
+	testing.expect(t, !shows_mod_buttons(&v, &other))
+	v.mod_buttons = true
+	testing.expect(t, shows_mod_buttons(&v, &other))
+	testing.expect(t, !shows_mod_buttons(&v, &mine))
+	testing.expect(t, !shows_mod_buttons(&v, &sys))
+
+	append(&v.messages, Chat_Message{login = "someone"})
+	append(&v.mod_hits, Mod_Hit{{10, 100, 16, 16}, 0, .Timeout})
+	m, button, found := chat_view_mod_at(&v, 15, 105)
+	testing.expect(t, found)
+	testing.expect_value(t, button, Mod_Button.Timeout)
+	testing.expect_value(t, m.login, "someone")
+	_, _, found = chat_view_mod_at(&v, 40, 105)
+	testing.expect(t, !found)
+	v.visible = {0, 110, 300, 400}
+	_, _, found = chat_view_mod_at(&v, 15, 105)
+	testing.expect(t, !found)
+	// Its login is a literal, not the view's to free.
+	clear(&v.messages)
+}

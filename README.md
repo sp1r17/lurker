@@ -31,8 +31,9 @@ pre-roll or mid-roll ads.
   play a sound or flash Lurker in the taskbar; add your own highlight phrases (or
   `/regular expressions/`), highlight chosen people or badges in colours of their
   own, and hide people's messages, in Settings or with `/highlight` and `/ignore`
-- User cards with everything someone said in the chat; moderators can time out,
-  ban and delete from them, or with `/timeout`, `/ban` and `/clear`
+- Moderators get delete, timeout and ban buttons before each message, and can
+  time out, ban and delete from user cards, or with `/timeout`, `/ban` and
+  `/clear`; user cards also show everything someone said in the chat
 - Twitch's chat commands: `/vip`, `/shoutout`, `/announce`, `/slow`,
   `/followers`, `/subscribers` and `/emoteonly` for moderators; `/mod`, `/raid`
   and `/poll question | choice | choice` for the streamer; `/color` and
