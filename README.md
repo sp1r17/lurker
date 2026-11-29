@@ -34,6 +34,8 @@ pre-roll or mid-roll ads.
 - Moderators get delete, timeout and ban buttons before each message, and can
   time out, ban and delete from user cards, or with `/timeout`, `/ban` and
   `/clear`; user cards also show everything someone said in the chat
+- Messages AutoMod holds show in the chat for moderators to allow or deny; your
+  own, when AutoMod holds them, are marked as waiting
 - Twitch's chat commands: `/vip`, `/shoutout`, `/announce`, `/slow`,
   `/followers`, `/subscribers` and `/emoteonly` for moderators; `/mod`, `/raid`
   and `/poll question | choice | choice` for the streamer; `/color` and

@@ -275,12 +275,20 @@ Chat_View :: struct {
 	selection:  Chat_Selection,
 }
 
-// The buttons moderators see before each message.
+// The buttons moderators see before each message, and before one AutoMod is
+// holding.
 Mod_Button :: enum {
 	Delete,
 	Timeout,
 	Ban,
+	Allow,
+	Deny,
 }
+
+@(rodata)
+MOD_BUTTONS := [?]Mod_Button{.Delete, .Timeout, .Ban}
+@(rodata)
+HELD_BUTTONS := [?]Mod_Button{.Allow, .Deny}
 
 Mod_Hit :: struct {
 	rect:   Rect,
@@ -341,9 +349,10 @@ chat_view_add :: proc(v: ^Chat_View, a: ^Assets, scale, width: f32, new_messages
 			continue
 		}
 		if m.clear != .None {
-			apply_clear(v, m)
-			// A deleted message leaves no line of its own.
-			if len(m.fragments) == 0 {
+			marked := apply_clear(v, m)
+			// A deleted message leaves no line of its own; nor does AutoMod's
+			// notice, once it's marked the user's message.
+			if len(m.fragments) == 0 || marked && (m.clear == .Held || m.clear == .Blocked) {
 				destroy_chat_message(m)
 				continue
 			}
@@ -740,11 +749,26 @@ message_matches :: proc(m: ^Chat_Message, f: Chat_Filter, rules: ^Chat_Rules = n
 	return true
 }
 
+// Applies a moderation message to those before it. For AutoMod's notices, marks
+// the user's latest message held or blocked: false if there's none to mark.
 @(private = "file")
-apply_clear :: proc(v: ^Chat_View, m: Chat_Message) {
+apply_clear :: proc(v: ^Chat_View, m: Chat_Message) -> (marked: bool) {
+	if m.clear == .Held || m.clear == .Blocked {
+		#reverse for &old in v.messages {
+			if old.own && old.held == .None {
+				if m.clear == .Held {
+					held_relabel(&old, .Held, "AutoMod is holding this for moderators to allow or deny")
+				} else {
+					held_relabel(&old, .Blocked, "Not sent: AutoMod blocked it")
+					old.deleted = true
+				}
+				return true
+			}
+		}
+		return false
+	}
 	for &old in v.messages {
-		switch m.clear {
-		case .None:
+		#partial switch m.clear {
 		case .Message:
 			old.deleted ||= old.id == m.clear_target
 		case .User:
@@ -753,6 +777,17 @@ apply_clear :: proc(v: ^Chat_View, m: Chat_Message) {
 			old.deleted ||= old.kind != .System
 		}
 	}
+	return true
+}
+
+// Marks what AutoMod did with `m`, in the label above it.
+held_relabel :: proc(m: ^Chat_Message, state: Held_State, label: string) {
+	m.held = state
+	delete(m.label)
+	m.label = strings.clone(label)
+	// Laid out again, with the new label.
+	m.layout.height = 0
+	m.card_layout.height = 0
 }
 
 // Whether the "More messages below" bar covers (x, y), hiding the messages
@@ -955,7 +990,7 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 // selected of it is highlighted.
 draw_message :: proc(a: ^Assets, v: ^Chat_View, m: ^Chat_Message, layout: ^Message_Layout, x, y: f32, index := -1) {
 	size := CHAT_FONT_SIZE * layout.scale
-	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical else 255
+	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical || m.own && m.held == .Held else 255
 	for item, j in layout.items {
 		rect := Rect{x + item.rect.x, y + item.rect.y, item.rect.w, item.rect.h}
 		if index >= 0 {
@@ -1483,28 +1518,38 @@ mod_strip_width :: proc(a: ^Assets, scale: f32) -> f32 {
 CHAT_MOD_BUTTON_GAP :: 3
 CHAT_MOD_BUTTON :: Color{0xad, 0xad, 0xb8, 255}
 CHAT_MOD_BAN :: Color{0xeb, 0x5a, 0x5a, 255}
+CHAT_MOD_ALLOW :: Color{0x4c, 0xc0, 0x6e, 255}
 
 // The delete, timeout and ban buttons before message `index`, on its first
-// line from (x, y). A message that's gone, or can't be named to Twitch, has no
+// line from (x, y), or allow and deny for one AutoMod is holding (none once
+// that's settled). A message that's gone, or can't be named to Twitch, has no
 // delete button; the others stay in their places.
 @(private = "file")
 draw_mod_buttons :: proc(a: ^Assets, v: ^Chat_View, m: ^Chat_Message, index: int, x, y, scale: f32) {
 	r := &a.renderer
 	size := line_height(r, .Regular, CHAT_FONT_SIZE * scale)
 	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical else 255
-	for button, i in Mod_Button {
+	buttons := MOD_BUTTONS[:]
+	switch m.held {
+	case .None:
+	case .Held:
+		buttons = HELD_BUTTONS[:]
+	case .Allowed, .Denied, .Expired, .Blocked:
+		return
+	}
+	for button, i in buttons {
 		rect := Rect{x + f32(i) * (size + CHAT_MOD_BUTTON_GAP * scale), y, size, size}
 		if button == .Delete && (m.deleted || m.id == "") {
 			continue
 		}
-		color := CHAT_MOD_BAN if button == .Ban else CHAT_MOD_BUTTON
+		color := CHAT_MOD_BAN if button == .Ban || button == .Deny else CHAT_MOD_ALLOW if button == .Allow else CHAT_MOD_BUTTON
 		color.a = alpha
 		draw_mod_icon(r, button, rect, scale, color)
 		append(&v.mod_hits, Mod_Hit{rect, index, button})
 	}
 }
 
-// A bin, a clock or a no-entry sign in `rect`, drawn in lines.
+// A bin, a clock, a no-entry sign, a tick or a cross in `rect`, drawn in lines.
 @(private = "file")
 draw_mod_icon :: proc(r: ^Renderer, button: Mod_Button, rect: Rect, scale: f32, color: Color) {
 	w := max(1, 1.5 * scale)
@@ -1537,5 +1582,12 @@ draw_mod_icon :: proc(r: ^Renderer, button: Mod_Button, rect: Rect, scale: f32, 
 		circle(r, cx, cy, radius, w, color)
 		d := radius * 0.7071
 		draw_line(r, cx - d, cy - d, cx + d, cy + d, w, color)
+	case .Allow:
+		draw_line(r, cx - radius, cy, cx - radius * 0.3, cy + radius * 0.7, w * 1.3, color)
+		draw_line(r, cx - radius * 0.3, cy + radius * 0.7, cx + radius, cy - radius * 0.7, w * 1.3, color)
+	case .Deny:
+		d := radius * 0.8
+		draw_line(r, cx - d, cy - d, cx + d, cy + d, w * 1.3, color)
+		draw_line(r, cx - d, cy + d, cx + d, cy - d, w * 1.3, color)
 	}
 }

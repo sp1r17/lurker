@@ -12,6 +12,7 @@ import "core:strings"
 // don't have.
 MOD_SCOPE_BANS :: "moderator:manage:banned_users"
 MOD_SCOPE_CHAT :: "moderator:manage:chat_messages"
+MOD_SCOPE_AUTOMOD :: "moderator:manage:automod"
 // Twitch's longest timeout: two weeks.
 MAX_TIMEOUT_SECONDS :: 1_209_600
 DEFAULT_TIMEOUT_SECONDS :: 600
@@ -35,6 +36,9 @@ Mod_Action :: enum {
 	Marker,
 	Chat_Settings,
 	Color,
+	// Letting a message AutoMod held through, or not (automod.odin).
+	Automod_Allow,
+	Automod_Deny,
 }
 
 // Who can ask for an action: Twitch has the last word, but these are told why
@@ -73,6 +77,8 @@ MOD_ACTIONS := [Mod_Action]struct {
 	.Marker        = {"channel:manage:broadcast", .Anyone, false, "add a stream marker"},
 	.Chat_Settings = {"moderator:manage:chat_settings", .Moderator, false, "change the chat's settings"},
 	.Color         = {"user:manage:chat_color", .Anyone, false, "change your name's colour"},
+	.Automod_Allow = {MOD_SCOPE_AUTOMOD, .Moderator, false, "allow the message"},
+	.Automod_Deny  = {MOD_SCOPE_AUTOMOD, .Moderator, false, "deny the message"},
 }
 
 Mod_Result :: enum {
@@ -319,6 +325,13 @@ run_mod_job :: proc(job: ^Job) {
 		method, path, body = "POST", "/streams/markers", string(data)
 	case .Chat_Settings:
 		method, path, body = "PATCH", fmt.tprintf("/chat/settings?%s", query), p.details.settings
+	case .Automod_Allow, .Automod_Deny:
+		data, _ := json.marshal(struct {
+				user_id: string,
+				msg_id:  string,
+				action:  string,
+			}{me, p.message_id, "ALLOW" if p.action == .Automod_Allow else "DENY"}, allocator = context.temp_allocator)
+		method, path, body = "POST", "/moderation/automod/message", string(data)
 	case .Color:
 		method, path = "PUT", fmt.tprintf("/chat/color?user_id=%s&color=%s", me, net.percent_encode(p.details.text, context.temp_allocator))
 	}
@@ -393,7 +406,6 @@ marker_position :: proc(body: []byte) -> int {
 
 // The scopes the token was granted, from Twitch's validation endpoint. Allocated
 // with the temp allocator.
-@(private = "file")
 token_scopes :: proc(token: string) -> (scopes: []string, err: Twitch_Error) {
 	res, ok := http_request(
 		VALIDATE_URL,
@@ -466,6 +478,8 @@ finish_mod_job :: proc(app: ^App, p: ^Mod_Job) {
 			pane_notice(app, pane, fmt.tprintf("Added a stream marker at %s.", format_clock(p.position)))
 		case .Color:
 			pane_notice(app, pane, "Your name's colour is changed, from your next message.")
+		case .Automod_Allow, .Automod_Deny:
+			automod_resolved(pane, p.message_id, .Allowed if p.action == .Automod_Allow else .Denied, "")
 		}
 	case .Needs_Sign_In:
 		pane_notice(app, pane, "Sign out and in again to do that from Lurker: your sign-in is from before it asked Twitch for that.")

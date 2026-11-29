@@ -117,7 +117,7 @@ Chat, catching up with Chatterino:
 - Moderation from the chat: timeout, ban and delete buttons on each message,
   AutoMod's held messages to allow or deny, and `/vip`, `/mod`, `/raid`,
   `/shoutout`, `/announce`, `/poll`, `/marker`, `/slow` and `/color`; for
-  everyone, a note when AutoMod holds your own message
+  everyone, a note when AutoMod holds your own message (done)
 - A Mentions view: every mention of you, from all the chats open
 - Link previews on hovering a link, off by default: the page's title,
   description and picture, fetched by Lurker itself (Twitch clips and videos

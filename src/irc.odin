@@ -197,6 +197,21 @@ Clear_Kind :: enum {
 	User,
 	// The whole chat (CLEARCHAT without a user).
 	All,
+	// The user's own latest message: AutoMod is holding it for moderators
+	// (NOTICE msg_rejected), or blocked it outright (msg_rejected_mandatory).
+	Held,
+	Blocked,
+}
+
+// A message AutoMod held back: the user's own, or, for moderators, someone
+// else's waiting for them to allow or deny it (automod.odin).
+Held_State :: enum {
+	None,
+	Held,
+	Allowed,
+	Denied,
+	Expired,
+	Blocked,
 }
 
 // A message for the chat view. Strings are owned; free with destroy_chat_message.
@@ -211,6 +226,8 @@ Chat_Message :: struct {
 	user_id:   string,
 	// Removed by a moderator: drawn faded.
 	deleted:   bool,
+	// Held back by AutoMod, and what became of it.
+	held:      Held_State,
 	// Mentions the signed-in user.
 	mention:   bool,
 	// Sent by the person using Lurker (chat_view_add).
