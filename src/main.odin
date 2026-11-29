@@ -130,6 +130,8 @@ App :: struct {
 	chat_wake_event: u32,
 	// Pushed when the EventSub listener has news (eventsub.odin).
 	eventsub_event:  u32,
+	// The accounts saved besides the one signed in (accounts.odin).
+	accounts:        [dynamic]Auth,
 	// Mentions from every chat, while Lurker runs (mentions.odin).
 	mentions:        Mentions,
 	// Link previews fetched, and the link hovered (link_preview.odin).
@@ -275,6 +277,8 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	defer if app.signed_in {
 		destroy_auth(app.auth)
 	}
+	app.accounts = load_other_accounts()
+	defer accounts_destroy(&app)
 	user_emotes_request(&app)
 
 	app.layout = layout_load()
@@ -774,12 +778,17 @@ apply_auth_check :: proc(app: ^App, check: Auth_Check, job_auth: Auth) {
 	if !app.signed_in {
 		return
 	}
+	// A job that ran for an account switched from since: its tokens are that
+	// account's, not the one signed in now.
+	if account_checked_elsewhere(app, check, job_auth) {
+		return
+	}
 	switch check {
 	case .Valid, .Unreachable:
 	case .Refreshed:
 		destroy_auth(app.auth)
 		app.auth = clone_auth(job_auth)
-		save_auth(app.auth)
+		accounts_save(app)
 	case .Signed_Out:
 		destroy_auth(app.auth)
 		app.auth = {}
