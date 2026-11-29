@@ -72,8 +72,9 @@ check_public :: proc "c" (_: rawptr, primary_ip, _: cstring, _, _: c.int) -> c.i
 
 // Whether `ip` (as curl writes it: "1.2.3.4" or "2001:db8::1") is a public
 // address: not this computer, the local network, link-local, carrier-grade NAT,
-// multicast or reserved, including IPv4 written as IPv6. Anything that doesn't
-// parse isn't.
+// multicast, documentation or otherwise reserved. IPv4 carried in IPv6 (mapped,
+// NAT64, 6to4) counts as the IPv4 address it carries; Teredo, whose address is
+// hidden, isn't public. Anything that doesn't parse isn't.
 ip_is_public :: proc(ip: string) -> bool {
 	if v4, ok := net.parse_ip4_address(ip); ok {
 		return ip4_is_public(v4)
@@ -93,6 +94,18 @@ ip_is_public :: proc(ip: string) -> bool {
 		// IPv4-mapped (::ffff:a.b.c.d) or -compatible (::a.b.c.d).
 		b := transmute([16]u8)v6
 		return ip4_is_public({b[12], b[13], b[14], b[15]})
+	case words[0] == 0x64 && words[1] == 0xff9b && (words[2] == 0 || words[2] == 1):
+		// NAT64 (64:ff9b::/96 and the local-use 64:ff9b:1::/48): an IPv6-only
+		// network's way to IPv4 sites, so judged by the IPv4 address at its end.
+		b := transmute([16]u8)v6
+		return ip4_is_public({b[12], b[13], b[14], b[15]})
+	case words[0] == 0x2002:
+		// 6to4: the IPv4 address follows the prefix.
+		b := transmute([16]u8)v6
+		return ip4_is_public({b[2], b[3], b[4], b[5]})
+	case words[0] == 0x2001 && words[1] == 0, words[0] == 0x2001 && words[1] == 0x0db8:
+		// Teredo, and the documentation range.
+		return false
 	case words[0] & 0xfe00 == 0xfc00, words[0] & 0xffc0 == 0xfe80, words[0] & 0xff00 == 0xff00:
 		// Unique local, link-local, multicast.
 		return false
@@ -109,6 +122,15 @@ ip4_is_public :: proc(a: net.IP4_Address) -> bool {
 		return false
 	case a[0] == 100 && a[1] & 0xc0 == 64:
 		// Carrier-grade NAT.
+		return false
+	case a[0] == 198 && a[1] & 0xfe == 18:
+		// Benchmarking (198.18.0.0/15).
+		return false
+	case a[0] == 192 && a[1] == 0 && (a[2] == 0 || a[2] == 2), a[0] == 192 && a[1] == 88 && a[2] == 99:
+		// IETF protocol assignments, documentation, the old 6to4 relays.
+		return false
+	case a[0] == 198 && a[1] == 51 && a[2] == 100, a[0] == 203 && a[1] == 0 && a[2] == 113:
+		// Documentation.
 		return false
 	}
 	return true
