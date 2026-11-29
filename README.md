@@ -27,6 +27,9 @@ pre-roll or mid-roll ads.
 - Recent chat history on joining, clickable links, reply threads (click a reply's
   "Replying to" line), and the chat's modes (slow, subscribers only...) above the
   chat box
+- Link previews on hovering a link, if you turn them on in Settings: the page's
+  title, description and picture, fetched by Lurker itself from public addresses
+  only; Twitch clips and videos from Twitch, YouTube's through its oEmbed
 - Mentions are highlighted, with a count of unread ones on each chat, and can
   play a sound or flash Lurker in the taskbar; add your own highlight phrases (or
   `/regular expressions/`), highlight chosen people or badges in colours of their

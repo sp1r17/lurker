@@ -121,7 +121,7 @@ Chat, catching up with Chatterino:
 - A Mentions view: every mention of you, from all the chats open (done)
 - Link previews on hovering a link, off by default: the page's title,
   description and picture, fetched by Lurker itself (Twitch clips and videos
-  through Twitch's API)
+  through Twitch's API) (done)
 - Streamer mode: hides whispers, link previews and your account's details
   while you stream
 - More than one account, switching between them

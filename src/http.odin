@@ -4,6 +4,7 @@ import "base:runtime"
 import "core:c"
 import "core:fmt"
 import "core:log"
+import "core:net"
 import "core:strings"
 import "core:sync"
 import "vendor:curl"
@@ -60,10 +61,66 @@ Http_Response :: struct {
 	body:   []byte,
 }
 
+HTTP_PUBLIC_MAX_REDIRECTS :: 5
+
+// Refuses a connection to anywhere but a public address (public_only requests).
+@(private = "file")
+check_public :: proc "c" (_: rawptr, primary_ip, _: cstring, _, _: c.int) -> c.int {
+	context = runtime.default_context()
+	return curl.PREREQFUNC_OK if ip_is_public(string(primary_ip)) else curl.PREREQFUNC_ABORT
+}
+
+// Whether `ip` (as curl writes it: "1.2.3.4" or "2001:db8::1") is a public
+// address: not this computer, the local network, link-local, carrier-grade NAT,
+// multicast or reserved, including IPv4 written as IPv6. Anything that doesn't
+// parse isn't.
+ip_is_public :: proc(ip: string) -> bool {
+	if v4, ok := net.parse_ip4_address(ip); ok {
+		return ip4_is_public(v4)
+	}
+	v6, ok := net.parse_ip6_address(ip)
+	if !ok {
+		return false
+	}
+	words := v6
+	switch {
+	case words == {}:
+		// ::
+		return false
+	case words == {0, 0, 0, 0, 0, 0, 0, 1}:
+		return false
+	case words[0] == 0 && words[1] == 0 && words[2] == 0 && words[3] == 0 && words[4] == 0 && (words[5] == 0xffff || words[5] == 0):
+		// IPv4-mapped (::ffff:a.b.c.d) or -compatible (::a.b.c.d).
+		b := transmute([16]u8)v6
+		return ip4_is_public({b[12], b[13], b[14], b[15]})
+	case words[0] & 0xfe00 == 0xfc00, words[0] & 0xffc0 == 0xfe80, words[0] & 0xff00 == 0xff00:
+		// Unique local, link-local, multicast.
+		return false
+	}
+	return true
+}
+
+@(private = "file")
+ip4_is_public :: proc(a: net.IP4_Address) -> bool {
+	switch {
+	case a[0] == 0, a[0] == 10, a[0] == 127, a[0] >= 224:
+		return false
+	case a[0] == 169 && a[1] == 254, a[0] == 172 && a[1] & 0xf0 == 16, a[0] == 192 && a[1] == 168:
+		return false
+	case a[0] == 100 && a[1] & 0xc0 == 64:
+		// Carrier-grade NAT.
+		return false
+	}
+	return true
+}
+
 // A blocking request, for worker threads. A non-empty `post_body` makes it a POST;
 // `method` sets another ("DELETE"). A response over `max_bytes` fails it, as does
-// taking longer than `timeout_seconds` in all. curl.global_init must have been
-// called.
+// taking longer than `timeout_seconds` in all. With `public_only`, for addresses
+// anyone in chat can post, it only goes to public addresses over http(s), however
+// it's redirected (see ip_is_public). With `keep_partial`, a longer response
+// isn't a failure: its first `max_bytes` are kept (a page's head, for a link
+// preview). curl.global_init must have been called.
 http_request :: proc(
 	url: string,
 	headers: []string = nil,
@@ -72,6 +129,8 @@ http_request :: proc(
 	method := "",
 	max_bytes := HTTP_MAX_BYTES,
 	timeout_seconds := HTTP_TIMEOUT_SECONDS,
+	public_only := false,
+	keep_partial := false,
 ) -> (
 	res: Http_Response,
 	ok: bool,
@@ -95,11 +154,13 @@ http_request :: proc(
 		body:      [dynamic]byte,
 		max_bytes: int,
 		too_big:   bool,
+		keep_partial: bool,
 	}
 	sink := Sink {
 		ctx       = context,
 		body      = make([dynamic]byte, allocator),
 		max_bytes = max_bytes,
+		keep_partial = keep_partial,
 	}
 	write :: proc "c" (buffer: [^]byte, size, count: c.size_t, userdata: rawptr) -> c.size_t {
 		sink := (^Sink)(userdata)
@@ -108,6 +169,9 @@ http_request :: proc(
 		// Counted after decompression. Taking less than it was given stops curl.
 		if len(sink.body) + n > sink.max_bytes {
 			sink.too_big = true
+			if sink.keep_partial {
+				append(&sink.body, ..buffer[:sink.max_bytes - len(sink.body)])
+			}
 			return 0
 		}
 		append(&sink.body, ..buffer[:n])
@@ -119,8 +183,18 @@ http_request :: proc(
 	curl.easy_setopt(h, .WRITEDATA, &sink)
 	// Refused at once when the response says it's bigger; the write callback
 	// catches one that doesn't say, or says less.
-	curl.easy_setopt(h, .MAXFILESIZE_LARGE, curl.off_t(max_bytes))
+	if !keep_partial {
+		curl.easy_setopt(h, .MAXFILESIZE_LARGE, curl.off_t(max_bytes))
+	}
 	curl.easy_setopt(h, .FOLLOWLOCATION, c.long(1))
+	if public_only {
+		curl.easy_setopt(h, .PROTOCOLS_STR, cstring("http,https"))
+		curl.easy_setopt(h, .REDIR_PROTOCOLS_STR, cstring("http,https"))
+		curl.easy_setopt(h, .MAXREDIRS, c.long(HTTP_PUBLIC_MAX_REDIRECTS))
+		// Checked against where each connection actually goes, so a name that
+		// resolves to the user's own network, or a redirect there, is refused.
+		curl.easy_setopt(h, .PREREQFUNCTION, check_public)
+	}
 	curl.easy_setopt(h, .TIMEOUT, c.long(timeout_seconds))
 	if timeout_seconds > HTTP_TIMEOUT_SECONDS {
 		curl.easy_setopt(h, .LOW_SPEED_LIMIT, c.long(HTTP_STALL_BYTES_PER_SECOND))
@@ -150,7 +224,7 @@ http_request :: proc(
 		curl.easy_setopt(h, .CUSTOMREQUEST, strings.clone_to_cstring(method, context.temp_allocator))
 	}
 
-	if rc := curl.easy_perform(h); rc != .E_OK {
+	if rc := curl.easy_perform(h); rc != .E_OK && !(keep_partial && sink.too_big) {
 		if rc == .E_ABORTED_BY_CALLBACK {
 			delete(sink.body)
 			return {}, false

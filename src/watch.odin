@@ -1220,15 +1220,29 @@ draw_watch :: proc(app: ^App) {
 	} else {
 		// Over everything, so it can reach past its own split.
 		screen := Rect{0, 0, w.video_rect.w, w.video_rect.h}
+		on_link := false
 		for p in w.panes {
 			screen.w = max(screen.w, p.rect.x + p.rect.w)
 			screen.h = max(screen.h, p.rect.y + p.rect.h)
+		}
+		for p in w.panes {
 			if !pane_covered(p, app.mouse.x, app.mouse.y) {
+				if app.layout.chat.link_previews && in_rect(p.messages_rect, app.mouse.x, app.mouse.y) {
+					if url, rect, found := chat_view_link_hit_at(&p.view, app.mouse.x, app.mouse.y); found {
+						on_link = true
+						if preview := link_preview_for(app, url); preview != nil {
+							draw_link_preview(app, preview, rect, screen)
+						}
+					}
+				}
 				draw_chat_tooltip(&app.assets, &p.view, p.messages_rect, screen, app.mouse.x, app.mouse.y, scale)
 				if p.banner_rect.w > 0 && w.banner.hits.visible.w > 0 {
 					draw_chat_tooltip(&app.assets, &w.banner.hits, w.banner.hits.visible, screen, app.mouse.x, app.mouse.y, scale)
 				}
 			}
+		}
+		if !on_link {
+			link_preview_unhover(app)
 		}
 	}
 	screen := Rect{0, 0, w.video_rect.w, w.video_rect.h}
