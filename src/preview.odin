@@ -1,22 +1,21 @@
 package app
 
 import "core:fmt"
-import "core:os"
 import "core:strings"
 
 // A live stream's preview, when the mouse rests on its card: muted, its lowest
 // quality, played by a second mpv of its own over the card's thumbnail once
-// its first frame is in (Layout.previews_off turns it off). Streamlink finds
-// the stream's address; mpv plays it directly, with no audio at all.
+// its first frame is in (Layout.previews_off turns it off). A streamlink of its
+// own fetches the stream, as for watching; mpv plays what it hands over, with
+// no audio at all. (mpv fetching from Twitch's edge itself failed on some
+// machines: "tls: Error decoding the received TLS packet".)
 
 PREVIEW_DELAY_MS :: 500
-// Fresh tries when a preview ends before its first frame: fetching straight
-// from Twitch's edge (rather than through streamlink, which retries) can fail
-// now and then ("Error decoding the received TLS packet").
+// Fresh tries when a preview ends before its first frame.
 PREVIEW_RETRIES :: 1
 // How long a preview has to show its first frame before it counts as failed:
-// mpv can go on trying after a first segment that wouldn't load.
-PREVIEW_START_MS :: 6_000
+// streamlink takes a few seconds to start, and a stream can stall.
+PREVIEW_START_MS :: 10_000
 
 Preview :: struct {
 	player:      Player,
@@ -26,9 +25,9 @@ Preview :: struct {
 	// The channel under the mouse, and since when (Assets.now_ms). Owned.
 	hovered:     string,
 	since:       int,
-	// The channel being looked up or played. Owned.
+	// The channel being played, and the streamlink fetching it. Owned.
 	channel:     string,
-	request:     int,
+	streamlink:  Streamlink,
 	playing:     bool,
 	// A frame is in to show, over the thumbnail.
 	has_frame:   bool,
@@ -41,6 +40,9 @@ Preview :: struct {
 }
 
 preview_destroy :: proc(p: ^Preview) {
+	if p.streamlink.running {
+		streamlink_stop(&p.streamlink)
+	}
 	if p.ready {
 		player_destroy(&p.player)
 	}
@@ -72,7 +74,7 @@ preview_draw :: proc(app: ^App, channel: string, thumb: Rect) {
 		delete(p.channel)
 		p.channel = strings.clone(channel)
 		p.retries = 0
-		preview_lookup(app)
+		preview_start(app)
 		return
 	}
 	if p.playing && !p.has_frame {
@@ -114,21 +116,38 @@ preview_prepare :: proc(app: ^App) {
 	}
 }
 
-// Asks streamlink for p.channel's address; finish_preview_job plays it.
+// Starts streamlink on p.channel, and the preview's player on what it sends.
 @(private = "file")
-preview_lookup :: proc(app: ^App) {
+preview_start :: proc(app: ^App) {
 	p := &app.preview
-	p.request += 1
-	jobs_add(
-		&app.assets.jobs,
-		run_preview_job,
-		Preview_Job {
-			channel = strings.clone(p.channel),
-			request = p.request,
-			client_id = strings.clone(app.client_id),
-			token = strings.clone(app.auth.access_token if app.signed_in else ""),
-		},
-	)
+	if !p.ready {
+		if player_init(&p.player) != .None {
+			p.failed = true
+			return
+		}
+		p.ready = true
+	}
+	command := make([dynamic]string, context.temp_allocator)
+	append(&command, streamlink_program(), "--loglevel", "error", "--twitch-supported-codecs", "h264")
+	if app.signed_in {
+		if config, ok := write_streamlink_config(app.client_id, app.auth.access_token); ok {
+			append(&command, "--config", config)
+		}
+	}
+	output, output_ok := stream_output_args(&command)
+	if !output_ok {
+		return
+	}
+	append(&command, fmt.tprintf("https://twitch.tv/%s", p.channel), "160p,360p,worst")
+	streamlink, started := streamlink_spawn(command[:], output)
+	if !started {
+		return
+	}
+	p.streamlink = streamlink
+	player_load_silent(&p.player, streamlink_url(&p.streamlink))
+	p.playing = true
+	p.has_frame = false
+	p.started_at = app.assets.now_ms
 }
 
 // The mouse is on no card: any preview stops.
@@ -142,77 +161,25 @@ preview_unhover :: proc(app: ^App) {
 	p.hovered = ""
 }
 
-// Stops what's playing, and any lookup under way (its answer is ignored).
+// Stops what's playing, and its streamlink.
 preview_stop :: proc(app: ^App) {
 	p := &app.preview
+	preview_halt(p)
+	delete(p.channel)
+	p.channel = ""
+}
+
+@(private = "file")
+preview_halt :: proc(p: ^Preview) {
 	if p.playing {
 		player_command(&p.player, {"stop"})
 		player_clear(&p.player)
 	}
+	if p.streamlink.running {
+		streamlink_stop(&p.streamlink)
+	}
 	p.playing = false
 	p.has_frame = false
-	delete(p.channel)
-	p.channel = ""
-	p.request += 1
-}
-
-Preview_Job :: struct {
-	channel, client_id, token: string,
-	request:                   int,
-	url:                       string,
-	ok:                        bool,
-}
-
-destroy_preview_job :: proc(p: ^Preview_Job) {
-	delete(p.channel)
-	delete(p.client_id)
-	delete(p.token)
-	delete(p.url)
-}
-
-@(private = "file")
-run_preview_job :: proc(job: ^Job) {
-	p := &job.payload.(Preview_Job)
-	p.url, p.ok = preview_url(p.channel, p.client_id, p.token)
-}
-
-// The address of `channel`'s lowest quality, in H.264. Blocks: for a job.
-@(private = "file")
-preview_url :: proc(channel, client_id, token: string) -> (url: string, ok: bool) {
-	command := make([dynamic]string, context.temp_allocator)
-	append(&command, streamlink_program(), "--stream-url", "--loglevel", "error", "--twitch-supported-codecs", "h264")
-	if token != "" {
-		config := write_streamlink_config(client_id, token) or_return
-		append(&command, "--config", config)
-	}
-	append(&command, fmt.tprintf("https://twitch.tv/%s", channel), "160p,360p,worst")
-	state, stdout, _, err := os.process_exec({command = command[:]}, context.temp_allocator)
-	if err != nil || state.exit_code != 0 {
-		return "", false
-	}
-	out := strings.trim_space(string(stdout))
-	if !strings.has_prefix(out, "https://") {
-		return "", false
-	}
-	return strings.clone(out), true
-}
-
-finish_preview_job :: proc(app: ^App, job: ^Preview_Job) {
-	p := &app.preview
-	if job.request != p.request || app.screen != .Browse || !job.ok {
-		return
-	}
-	if !p.ready {
-		if player_init(&p.player) != .None {
-			p.failed = true
-			return
-		}
-		p.ready = true
-	}
-	player_load_silent(&p.player, job.url)
-	p.playing = true
-	p.has_frame = false
-	p.started_at = app.assets.now_ms
 }
 
 // mpv has events for the preview's player: handled, so its queue empties. One
@@ -236,12 +203,10 @@ preview_events :: proc(app: ^App) {
 preview_failed :: proc(app: ^App) {
 	p := &app.preview
 	shown := p.has_frame
-	player_command(&p.player, {"stop"})
-	p.playing = false
-	p.has_frame = false
+	preview_halt(p)
 	if !shown && p.retries < PREVIEW_RETRIES && p.channel != "" && p.channel == p.hovered {
 		p.retries += 1
-		preview_lookup(app)
+		preview_start(app)
 	}
 }
 

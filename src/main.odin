@@ -757,8 +757,6 @@ finish_jobs :: proc(app: ^App) {
 			finish_streamer_job(app, &p)
 		case Chat_Log_Job:
 			finish_chat_log_job(app, &p)
-		case Preview_Job:
-			finish_preview_job(app, &p)
 		case Qualities_Job:
 			finish_qualities_job(app, &p)
 		case Update_Check_Job:
