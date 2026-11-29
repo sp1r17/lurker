@@ -120,6 +120,8 @@ preview_pictures_come_from_known_hosts :: proc(t: ^testing.T) {
 		"https://I9.YTIMG.COM/vi/x.jpg",
 		"https://pbs.twimg.com/media/x.jpg",
 		"https://shared.akamai.steamstatic.com/x.jpg",
+		"https://upload.wikimedia.org/wikipedia/commons/1/1d/x.jpg",
+		"https://i.imgur.com/x.png",
 	}) {
 		testing.expectf(t, preview_image_allowed(url), "%s should be allowed", url)
 	}
@@ -129,7 +131,7 @@ preview_pictures_come_from_known_hosts :: proc(t: ^testing.T) {
 		"https://ytimg.com.evil.example/x.jpg",
 		"https://i.ytimg.com@evil.example/x.jpg",
 		"https://i.ytimg.com:8443/x.jpg",
-		"https://i.imgur.com/x.png",
+		"https://imgur.com.evil.example/x.png",
 		"https://example.com/x.png",
 		"",
 	}) {

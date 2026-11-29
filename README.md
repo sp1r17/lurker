@@ -29,8 +29,8 @@ pre-roll or mid-roll ads.
   chat box
 - Link previews on hovering a link, if you turn them on in Settings: the page's
   title and description, fetched by Lurker itself from public addresses only,
-  and its picture when it's from Twitch, YouTube or another site that makes its
-  own; Twitch clips and videos from Twitch, YouTube's through its oEmbed
+  and its picture when it's from Twitch, YouTube, Wikipedia, Imgur or a few other
+  big sites; Twitch clips and videos from Twitch, YouTube's through its oEmbed
 - Mentions are highlighted, with a count of unread ones on each chat, and can
   play a sound or flash Lurker in the taskbar; add your own highlight phrases (or
   `/regular expressions/`), highlight chosen people or badges in colours of their
