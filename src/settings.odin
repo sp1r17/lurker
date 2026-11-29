@@ -27,6 +27,7 @@ Setting_Switch :: enum {
 	Chat_Poll,
 	Chat_Mod_Buttons,
 	Chat_Link_Previews,
+	Chat_Logs,
 	Chat_Overlay,
 	Chat_Sync,
 	Next_Clip,
@@ -93,6 +94,7 @@ Settings_Page :: struct {
 	larger:     Rect,
 	copy_log:   Rect,
 	log_folder: Rect,
+	chat_logs_folder: Rect,
 	// When the Copy log button goes back from saying "Copied", in assets.now_ms.
 	copied_until: int,
 	// What the setting under the mouse does, and since when it's been there
@@ -395,6 +397,8 @@ setting_on :: proc(app: ^App, s: Setting_Switch) -> bool {
 		return !l.chat.mod_buttons_off
 	case .Chat_Link_Previews:
 		return l.chat.link_previews
+	case .Chat_Logs:
+		return l.chat_logs
 	case .Chat_Overlay:
 		return l.chat_overlay
 	case .Chat_Sync:
@@ -630,6 +634,9 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 	case .Chat_Link_Previews:
 		app.layout.chat.link_previews = !app.layout.chat.link_previews
 		layout_save(&app.layout)
+	case .Chat_Logs:
+		app.layout.chat_logs = !app.layout.chat_logs
+		layout_save(&app.layout)
 	case .Chat_Overlay:
 		if app.screen == .Watch {
 			// As O does, showing the chats again when they come back beside it.
@@ -701,6 +708,10 @@ settings_click :: proc(app: ^App, x, y: f32) -> bool {
 		if log_copy() {
 			p.copied_until = app.assets.now_ms + LOG_COPIED_MS
 		}
+		return true
+	}
+	if in_rect(p.chat_logs_folder, x, y) {
+		chat_logs_open_folder()
 		return true
 	}
 	if in_rect(p.log_folder, x, y) {
@@ -808,6 +819,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Poll            = "Show polls above the chat",
 		.Chat_Mod_Buttons     = "Moderation buttons on messages",
 		.Chat_Link_Previews   = "Preview links on hover",
+		.Chat_Logs            = "Save chats to log files",
 		.Chat_Overlay         = "Chat over the video (O)",
 		.Chat_Sync     = "Delay chat to match the stream",
 		.Next_Clip     = "Play the next clip when one ends",
@@ -852,6 +864,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Prediction      = "A running prediction and how the channel points are split, above the chat. Click it to minimize or expand it.",
 		.Chat_Poll            = "A running poll with a bar for each choice, and its result for a minute after. Click it to minimize or expand it.",
 		.Chat_Mod_Buttons     = "In chats you moderate, buttons before each message to delete it, time its sender out for 10 minutes, or ban them.",
+		.Chat_Logs            = "Every chat you have open, a file per channel per day: \"[12:34:56] name: message\". Not the messages from before you joined, or chat replay.",
 		.Chat_Link_Previews   = "A link's title, description and picture when you rest the mouse on it. Lurker fetches the page itself, so its site sees your IP address. Pictures only come from Twitch, YouTube, Wikipedia, Imgur and a few other big sites.",
 		.Chat_Overlay         = "Chat on top of the video instead of beside it. O turns it on and off while watching.",
 		.Chat_Sync     = "Holds chat back by the stream's delay, so it reacts to what you see instead of ahead of it.",
@@ -901,8 +914,9 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		switches: []Setting_Switch,
 		choices:  []Setting_Choice,
 		lists:    []Setting_List,
-		// The text size, the language, the account, the log and the shortcut rows.
-		text_size, language, account, log, shortcuts: bool,
+		// The text size, the language, the account, the log, the shortcut and the
+		// chat logs' folder rows.
+		text_size, language, account, log, shortcuts, chat_logs: bool,
 		// Shown only where there are notifications (NOTIFICATIONS_SUPPORTED).
 		notifications: bool,
 	}
@@ -916,6 +930,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		{title = "Blocked", lists = {.Blocked_Channels, .Blocked_Categories}},
 		{title = "Streamer mode", choices = {.Streamer_Mode}},
 		{title = "Account", account = true},
+		{title = "Chat logs", switches = {.Chat_Logs}, chat_logs = true},
 		{title = "Bug reports", log = true},
 	}
 	sections := make([dynamic]Section, context.temp_allocator)
@@ -930,7 +945,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	total_h := pad
 	for s in sections {
 		total_h += lh + row_gap
-		total_h += f32(len(s.switches) + len(s.choices) + int(s.text_size) + int(s.language) + (account_rows(app) if s.account else 0) + int(s.log) + (len(Shortcut_Action) if s.shortcuts else 0)) * (row_h + row_gap)
+		total_h += f32(len(s.switches) + len(s.choices) + int(s.text_size) + int(s.language) + (account_rows(app) if s.account else 0) + int(s.log) + int(s.chat_logs) + (len(Shortcut_Action) if s.shortcuts else 0)) * (row_h + row_gap)
 		for list in s.lists {
 			n := len(settings_entries(app, list))
 			total_h += row_h + row_gap + (f32(n) * (entry_h + row_gap) if n > 0 else lh_text + row_gap)
@@ -947,6 +962,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	p.shortcuts = {}
 	p.smaller, p.larger = {}, {}
 	p.copy_log, p.log_folder = {}, {}
+	p.chat_logs_folder = {}
 	// The language menu opens below it (browse_click, draw_language_menu).
 	b.language_button = {}
 	sign_in_clear_buttons(&app.sign_in)
@@ -1224,6 +1240,23 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 						si.add_button = add
 					}
 				}
+			}
+		}
+		if s.chat_logs {
+			row := Rect{x, y, list_w, row_h}
+			y += row_h + row_gap
+			draw_rect(r, row, BROWSE_PLACEHOLDER)
+			where_ := "In the chat-logs folder"
+			if dir, ok := chat_logs_dir(); ok {
+				where_ = dir
+			}
+			folder := remove_button(app, row, "Open folder")
+			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, fit_text(r, .Regular, name_size, where_, folder.x - 8 * scale - (row.x + row_pad)), BROWSE_TEXT)
+			hovered := in_rect(folder, app.mouse.x, app.mouse.y)
+			draw_rect(r, folder, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
+			draw_centered(r, .Bold, text_size, folder, "Open folder", BROWSE_TEXT)
+			if visible(row, rest) {
+				p.chat_logs_folder = folder
 			}
 		}
 		if s.log {
