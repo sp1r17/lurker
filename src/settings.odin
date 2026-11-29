@@ -534,7 +534,7 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 	case .Follow_Raids:
 		app.layout.raids_off = !app.layout.raids_off
 		layout_save(&app.layout)
-		watch_listen_for_raids(app)
+		watch_listen(app)
 	case .Chat_Timestamps:
 		app.layout.chat.timestamps = !app.layout.chat.timestamps
 		layout_save(&app.layout)

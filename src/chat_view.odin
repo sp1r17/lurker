@@ -275,12 +275,20 @@ Chat_View :: struct {
 	selection:  Chat_Selection,
 }
 
-// The buttons moderators see before each message.
+// The buttons moderators see before each message, and before one AutoMod is
+// holding.
 Mod_Button :: enum {
 	Delete,
 	Timeout,
 	Ban,
+	Allow,
+	Deny,
 }
+
+@(rodata)
+MOD_BUTTONS := [?]Mod_Button{.Delete, .Timeout, .Ban}
+@(rodata)
+HELD_BUTTONS := [?]Mod_Button{.Allow, .Deny}
 
 Mod_Hit :: struct {
 	rect:   Rect,
@@ -1510,28 +1518,38 @@ mod_strip_width :: proc(a: ^Assets, scale: f32) -> f32 {
 CHAT_MOD_BUTTON_GAP :: 3
 CHAT_MOD_BUTTON :: Color{0xad, 0xad, 0xb8, 255}
 CHAT_MOD_BAN :: Color{0xeb, 0x5a, 0x5a, 255}
+CHAT_MOD_ALLOW :: Color{0x4c, 0xc0, 0x6e, 255}
 
 // The delete, timeout and ban buttons before message `index`, on its first
-// line from (x, y). A message that's gone, or can't be named to Twitch, has no
+// line from (x, y), or allow and deny for one AutoMod is holding (none once
+// that's settled). A message that's gone, or can't be named to Twitch, has no
 // delete button; the others stay in their places.
 @(private = "file")
 draw_mod_buttons :: proc(a: ^Assets, v: ^Chat_View, m: ^Chat_Message, index: int, x, y, scale: f32) {
 	r := &a.renderer
 	size := line_height(r, .Regular, CHAT_FONT_SIZE * scale)
 	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical else 255
-	for button, i in Mod_Button {
+	buttons := MOD_BUTTONS[:]
+	switch m.held {
+	case .None:
+	case .Held:
+		buttons = HELD_BUTTONS[:]
+	case .Allowed, .Denied, .Expired, .Blocked:
+		return
+	}
+	for button, i in buttons {
 		rect := Rect{x + f32(i) * (size + CHAT_MOD_BUTTON_GAP * scale), y, size, size}
 		if button == .Delete && (m.deleted || m.id == "") {
 			continue
 		}
-		color := CHAT_MOD_BAN if button == .Ban else CHAT_MOD_BUTTON
+		color := CHAT_MOD_BAN if button == .Ban || button == .Deny else CHAT_MOD_ALLOW if button == .Allow else CHAT_MOD_BUTTON
 		color.a = alpha
 		draw_mod_icon(r, button, rect, scale, color)
 		append(&v.mod_hits, Mod_Hit{rect, index, button})
 	}
 }
 
-// A bin, a clock or a no-entry sign in `rect`, drawn in lines.
+// A bin, a clock, a no-entry sign, a tick or a cross in `rect`, drawn in lines.
 @(private = "file")
 draw_mod_icon :: proc(r: ^Renderer, button: Mod_Button, rect: Rect, scale: f32, color: Color) {
 	w := max(1, 1.5 * scale)
@@ -1564,5 +1582,12 @@ draw_mod_icon :: proc(r: ^Renderer, button: Mod_Button, rect: Rect, scale: f32, 
 		circle(r, cx, cy, radius, w, color)
 		d := radius * 0.7071
 		draw_line(r, cx - d, cy - d, cx + d, cy + d, w, color)
+	case .Allow:
+		draw_line(r, cx - radius, cy, cx - radius * 0.3, cy + radius * 0.7, w * 1.3, color)
+		draw_line(r, cx - radius * 0.3, cy + radius * 0.7, cx + radius, cy - radius * 0.7, w * 1.3, color)
+	case .Deny:
+		d := radius * 0.8
+		draw_line(r, cx - d, cy - d, cx + d, cy + d, w * 1.3, color)
+		draw_line(r, cx - d, cy + d, cx + d, cy - d, w * 1.3, color)
 	}
 }

@@ -142,9 +142,16 @@ Watch :: struct {
 	// to broadcaster (latency_tick).
 	ping:             Ping_Stats,
 	latency:          Latency_Stats,
-	// Listens for the channel raiding another, to follow it (raid.odin); nil when
-	// not listening.
-	raids:            ^Raid_Listener,
+	// Listens for the channel raiding another, to follow it (raid.odin), and
+	// AutoMod's held messages (automod.odin); nil when not listening. The
+	// session it has open, and what that's subscribed to: raids, and AutoMod in
+	// these channels (IDs). All owned.
+	eventsub:         ^Eventsub_Listener,
+	eventsub_session: string,
+	raids_subscribed: bool,
+	automod_rooms:    [dynamic]string,
+	// Told to sign in again for AutoMod, once.
+	automod_warned:   bool,
 	back_button:      Rect,
 	// Whether the user follows the channel, and its user ID for changing that;
 	// whether a lookup or change is running, and whether a click would unfollow.
@@ -239,7 +246,7 @@ watch_start :: proc(app: ^App, channel: string, restore := true, info: ^Stream =
 	}
 	set_title(app, w.channel)
 	app.screen = .Watch
-	watch_listen_for_raids(app)
+	watch_listen(app)
 }
 
 // Opens `channel`'s chat as a split.
@@ -253,7 +260,7 @@ watch_add_split :: proc(app: ^App, channel: string) {
 watch_stop :: proc(app: ^App) {
 	w := &app.watch
 	watched_note(app)
-	raid_listener_stop(w.raids)
+	watch_eventsub_stop(app)
 	player_command(&app.player, {"stop"})
 	streamlink_stop(&w.streamlink)
 	// So the next channel doesn't start on this one's last frame.
@@ -783,6 +790,8 @@ watch_chat_arrived :: proc(app: ^App) {
 	for p in app.watch.panes {
 		pane_chat_arrived(app, p)
 	}
+	// Whether the user moderates a chat is known once it's joined.
+	watch_listen(app)
 }
 
 // Keys when not typing. Returns true if the key was used.

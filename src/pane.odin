@@ -490,6 +490,10 @@ pane_click :: proc(app: ^App, p: ^Chat_Pane, x, y: f32) {
 			mod_request(app, p, .Timeout, login = m.login, user_id = m.user_id, seconds = DEFAULT_TIMEOUT_SECONDS)
 		case .Ban:
 			mod_request(app, p, .Ban, login = m.login, user_id = m.user_id)
+		case .Allow:
+			mod_request(app, p, .Automod_Allow, message_id = m.id)
+		case .Deny:
+			mod_request(app, p, .Automod_Deny, message_id = m.id)
 		}
 		return
 	}
