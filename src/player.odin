@@ -284,12 +284,13 @@ player_load :: proc(p: ^Player, url: string, low_latency := false, buffer_ms := 
 }
 
 // Plays `url` to be looked at only (a preview): no audio track decoded at all,
-// and no yt-dlp trying the address when it doesn't load. mpv's cache stays on,
-// as for watching: streamlink hands a live stream over in bursts, and without
-// it playback stopped between them.
+// and no yt-dlp trying the address when it doesn't load. streamlink hands a
+// live stream over in bursts, so mpv waits for 2 s of it before starting (or
+// going on after running dry): started on the first bytes, it ran dry within
+// seconds and stopped for about 2 s at a time.
 player_load_silent :: proc(p: ^Player, url: string) {
 	stats_reset(&p.stats)
-	load_with_options(p, url, {"aid=no", "ytdl=no"})
+	load_with_options(p, url, {"aid=no", "ytdl=no", "cache-pause-initial=yes", "cache-pause-wait=2"})
 }
 
 // Plays `url` from `start` seconds in (for a past broadcast). With

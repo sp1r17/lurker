@@ -141,7 +141,10 @@ preview_start :: proc(app: ^App) {
 		p.ready = true
 	}
 	command := make([dynamic]string, context.temp_allocator)
-	append(&command, streamlink_program(), "--loglevel", "error", "--twitch-supported-codecs", "h264")
+	// Six segments behind live rather than streamlink's three: more in hand from
+	// the start, so a late segment doesn't empty mpv's buffer. Over 4 minutes it
+	// never ran dry; with three it did within 7 s.
+	append(&command, streamlink_program(), "--loglevel", "error", "--twitch-supported-codecs", "h264", "--hls-live-edge", "6")
 	if app.signed_in {
 		if config, ok := write_streamlink_config(app.client_id, app.auth.access_token); ok {
 			append(&command, "--config", config)
