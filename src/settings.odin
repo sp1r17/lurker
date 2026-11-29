@@ -26,6 +26,7 @@ Setting_Switch :: enum {
 	Chat_Prediction,
 	Chat_Poll,
 	Chat_Mod_Buttons,
+	Chat_Link_Previews,
 	Chat_Overlay,
 	Chat_Sync,
 	Next_Clip,
@@ -365,6 +366,8 @@ setting_on :: proc(app: ^App, s: Setting_Switch) -> bool {
 		return !l.chat.poll_off
 	case .Chat_Mod_Buttons:
 		return !l.chat.mod_buttons_off
+	case .Chat_Link_Previews:
+		return l.chat.link_previews
 	case .Chat_Overlay:
 		return l.chat_overlay
 	case .Chat_Sync:
@@ -584,6 +587,9 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 	case .Chat_Mod_Buttons:
 		app.layout.chat.mod_buttons_off = !app.layout.chat.mod_buttons_off
 		layout_save(&app.layout)
+	case .Chat_Link_Previews:
+		app.layout.chat.link_previews = !app.layout.chat.link_previews
+		layout_save(&app.layout)
 	case .Chat_Overlay:
 		if app.screen == .Watch {
 			// As O does, showing the chats again when they come back beside it.
@@ -753,6 +759,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Prediction      = "Show predictions above the chat",
 		.Chat_Poll            = "Show polls above the chat",
 		.Chat_Mod_Buttons     = "Moderation buttons on messages",
+		.Chat_Link_Previews   = "Preview links on hover",
 		.Chat_Overlay         = "Chat over the video (O)",
 		.Chat_Sync     = "Delay chat to match the stream",
 		.Next_Clip     = "Play the next clip when one ends",
@@ -796,6 +803,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Prediction      = "A running prediction and how the channel points are split, above the chat. Click it to minimize or expand it.",
 		.Chat_Poll            = "A running poll with a bar for each choice, and its result for a minute after. Click it to minimize or expand it.",
 		.Chat_Mod_Buttons     = "In chats you moderate, buttons before each message to delete it, time its sender out for 10 minutes, or ban them.",
+		.Chat_Link_Previews   = "A link's title, description and picture when you rest the mouse on it. Lurker fetches the page itself, so its site sees your IP address; Twitch clips and videos come from Twitch.",
 		.Chat_Overlay         = "Chat on top of the video instead of beside it. O turns it on and off while watching.",
 		.Chat_Sync     = "Holds chat back by the stream's delay, so it reacts to what you see instead of ahead of it.",
 		.Next_Clip     = "When a clip ends, the next one in the list plays.",
@@ -852,7 +860,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		{title = "General", switches = general_switches, choices = {.Start_View}, text_size = true},
 		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
-		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames}},
+		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames}},
 		{title = "Blocked", lists = {.Blocked_Channels, .Blocked_Categories}},
 		{title = "Account", account = true},
 		{title = "Bug reports", log = true},

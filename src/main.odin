@@ -132,6 +132,8 @@ App :: struct {
 	eventsub_event:  u32,
 	// Mentions from every chat, while Lurker runs (mentions.odin).
 	mentions:        Mentions,
+	// Link previews fetched, and the link hovered (link_preview.odin).
+	previews:        Link_Previews,
 	// From the last draw: the display scale, and the mouse in pixels.
 	scale:           f32,
 	mouse:           [2]f32,
@@ -282,6 +284,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	a.renderer.text_scale = f32(app.layout.text_size) / 100
 	defer layout_destroy(&app.layout)
 	defer mentions_destroy(&app.mentions)
+	defer link_previews_destroy(&app.previews)
 	app.watched = watched_load()
 	defer {
 		watched_save(&app.watched)
@@ -717,6 +720,8 @@ finish_jobs :: proc(app: ^App) {
 			finish_history_job(app, &p)
 		case Mod_Job:
 			finish_mod_job(app, &p)
+		case Link_Preview_Job:
+			finish_link_preview_job(app, &p)
 		case Qualities_Job:
 			finish_qualities_job(app, &p)
 		case Update_Check_Job:

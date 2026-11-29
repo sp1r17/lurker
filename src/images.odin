@@ -40,6 +40,9 @@ Image :: struct {
 	url:         string,
 	// Whether it's in the disk cache, and so can be evicted and read back.
 	cache:       bool,
+	// From an address anyone could post (a link preview's picture): only
+	// downloaded from a public address (http_request's public_only).
+	public_only: bool,
 	// Image pixels per logical pixel: 2 for a 2x image fetched for a high-DPI screen.
 	pixel_scale: f32,
 	// In logical pixels; kept through eviction, so nothing moves when it's
@@ -112,7 +115,7 @@ image_release :: proc(images: ^Images, url: string) {
 
 // Returns the image for `url`, starting its download the first time it's asked for.
 // `cache` keeps it on disk for later runs: only for URLs whose image never changes.
-image_get :: proc(images: ^Images, jobs: ^Jobs, url: string, pixel_scale: f32, cache := true) -> ^Image {
+image_get :: proc(images: ^Images, jobs: ^Jobs, url: string, pixel_scale: f32, cache := true, public_only := false) -> ^Image {
 	if image, ok := images.by_url[url]; ok {
 		image_use(jobs, image)
 		return image
@@ -120,10 +123,11 @@ image_get :: proc(images: ^Images, jobs: ^Jobs, url: string, pixel_scale: f32, c
 	image := new(Image)
 	image.url = strings.clone(url)
 	image.cache = cache
+	image.public_only = public_only
 	image.pixel_scale = pixel_scale
 	image.used = true
 	images.by_url[image.url] = image
-	jobs_add(jobs, run_image_job, Image_Job{url = strings.clone(url), image = image, cache = cache})
+	jobs_add(jobs, run_image_job, Image_Job{url = strings.clone(url), image = image, cache = cache, public_only = public_only})
 	return image
 }
 
@@ -133,7 +137,7 @@ image_use :: proc(jobs: ^Jobs, image: ^Image) {
 	image.used = true
 	if image.state == .Evicted {
 		image.state = .Loading
-		jobs_add(jobs, run_image_job, Image_Job{url = strings.clone(image.url), image = image, cache = true})
+		jobs_add(jobs, run_image_job, Image_Job{url = strings.clone(image.url), image = image, cache = true, public_only = image.public_only})
 	}
 }
 
@@ -187,6 +191,7 @@ Decoded_Frame :: struct {
 Image_Job :: struct {
 	url:    string,
 	cache:  bool,
+	public_only: bool,
 	// Only for the main thread; the worker leaves it alone.
 	image:  ^Image,
 	ok:     bool,
@@ -214,9 +219,9 @@ run_image_job :: proc(job: ^Job) {
 	res: Http_Response
 	from_cache, ok: bool
 	if p.cache {
-		res, from_cache, ok = cached_get(p.url, IMAGE_MAX_BYTES)
+		res, from_cache, ok = cached_get(p.url, IMAGE_MAX_BYTES, p.public_only)
 	} else {
-		res, ok = http_request(p.url, allocator = context.temp_allocator, max_bytes = IMAGE_MAX_BYTES)
+		res, ok = http_request(p.url, allocator = context.temp_allocator, max_bytes = IMAGE_MAX_BYTES, public_only = p.public_only)
 	}
 	if !ok {
 		return
@@ -229,7 +234,7 @@ run_image_job :: proc(job: ^Job) {
 	if anim == nil && still == nil && !refused && from_cache {
 		// A damaged cached copy: drop it and download again.
 		cache_forget(p.url)
-		res, _, ok = cached_get(p.url, IMAGE_MAX_BYTES)
+		res, _, ok = cached_get(p.url, IMAGE_MAX_BYTES, p.public_only)
 		if ok && res.status == 200 {
 			anim, still, refused = decode_image(res.body, p.url)
 		}

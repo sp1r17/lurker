@@ -137,6 +137,8 @@ Chat_Rules :: struct {
 	// No delete, timeout and ban buttons before messages in chats the user
 	// moderates.
 	mod_buttons_off: bool,
+	// A link's page shown when it's hovered (link_preview.odin).
+	link_previews:   bool,
 }
 
 // Chat bots common enough to hide by name (Chat_Rules.hide_bots), lowercase.
@@ -813,6 +815,20 @@ chat_view_mod_at :: proc(v: ^Chat_View, x, y: f32) -> (m: ^Chat_Message, button:
 		}
 	}
 	return nil, {}, false
+}
+
+// The link at (x, y) as written, and where that part of it is drawn, if one is.
+chat_view_link_hit_at :: proc(v: ^Chat_View, x, y: f32) -> (link: string, rect: Rect, found: bool) {
+	if chat_view_misses(v, x, y) {
+		return "", {}, false
+	}
+	for hit in v.link_hits {
+		if in_rect(hit.rect, x, y) {
+			_, url, ok := chat_link(hit.link)
+			return url, hit.rect, ok
+		}
+	}
+	return "", {}, false
 }
 
 // The login of the name at (x, y), if a name is drawn there.
