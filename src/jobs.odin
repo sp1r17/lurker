@@ -41,6 +41,7 @@ Job_Payload :: union {
 	History_Job,
 	Mod_Job,
 	Link_Preview_Job,
+	Streamer_Job,
 	Qualities_Job,
 	Update_Check_Job,
 	Update_Download_Job,
@@ -190,7 +191,7 @@ destroy_job :: proc(job: ^Job) {
 		destroy_vod_extras_job(&p)
 	case Emoji_Job:
 		destroy_emoji_job(&p)
-	case Cache_Prune_Job:
+	case Cache_Prune_Job, Streamer_Job:
 	case Notify_Job:
 		destroy_notify_job(&p)
 	case History_Job:

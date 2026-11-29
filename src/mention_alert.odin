@@ -61,7 +61,8 @@ mention_alert :: proc(app: ^App, count: int) {
 	if chat.mention_flash && app.window != nil && .INPUT_FOCUS not_in sdl.GetWindowFlags(app.window) {
 		_ = sdl.FlashWindow(app.window, .UNTIL_FOCUSED)
 	}
-	if chat.mention_sound {
+	// Not into the stream's audio.
+	if chat.mention_sound && !streamer_active(app) {
 		mention_sound_play(&app.mention_alert, app.assets.now_ms)
 	}
 }

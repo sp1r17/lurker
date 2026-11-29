@@ -49,6 +49,7 @@ Setting_Choice :: enum {
 	Chat_Overlay_Size,
 	Chat_Overlay_Background,
 	Notify_For,
+	Streamer_Mode,
 	Start_View,
 }
 
@@ -437,6 +438,12 @@ setting_value :: proc(app: ^App, c: Setting_Choice) -> string {
 		return labels[l.chat_overlay_background]
 	case .Notify_For:
 		return "Only channels you choose" if app.layout.notify_only else "All followed channels"
+	case .Streamer_Mode:
+		labels := STREAMER_MODE_LABELS
+		if l.streamer_mode == .Obs && streamer_active(app) {
+			return "While OBS is running (on now)"
+		}
+		return labels[l.streamer_mode]
 	case .Start_View:
 		return BROWSE_TAB_LABELS[app.layout.start_view]
 	}
@@ -508,6 +515,13 @@ setting_next :: proc(app: ^App, c: Setting_Choice) {
 		l.chat_overlay_background = Chat_Overlay_Background((int(l.chat_overlay_background) + 1) % len(Chat_Overlay_Background))
 	case .Notify_For:
 		l.notify_only = !l.notify_only
+	case .Streamer_Mode:
+		// Off, on, and while OBS runs where that can be seen.
+		next := Streamer_Mode((int(l.streamer_mode) + 1) % len(Streamer_Mode))
+		if next == .Obs && !streamer_detection_available() {
+			next = .Off
+		}
+		l.streamer_mode = next
 	case .Start_View:
 		views := START_VIEWS
 		at := 0
@@ -780,6 +794,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Overlay_Size       = "Chat over the video: size",
 		.Chat_Overlay_Background = "Chat over the video: background",
 		.Notify_For     = "Notify for",
+		.Streamer_Mode  = "Streamer mode",
 		.Start_View     = "Start page",
 	}
 	// What each does, shown when it's hovered.
@@ -824,6 +839,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Overlay_Size       = "How much of the video chat over it covers. Drag its edges on the video for any size.",
 		.Chat_Overlay_Background = "How see-through the background of chat over the video is.",
 		.Notify_For     = "Every followed channel but the ones you mute, or only the ones you choose. The list is below.",
+		.Streamer_Mode  = "Hides whispers (they show once it's off), link previews, your account's name and the sign-in code, and mutes the mention sound. \"While OBS is running\" isn't offered in the Flatpak, which can't see other programs.",
 		.Start_View     = "The tab Lurker opens on.",
 	}
 	TEXT_SIZE_TIP :: "Makes all of Lurker's text larger or smaller. Ctrl and the mouse wheel do it too."
@@ -862,6 +878,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
 		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames}},
 		{title = "Blocked", lists = {.Blocked_Channels, .Blocked_Categories}},
+		{title = "Streamer mode", choices = {.Streamer_Mode}},
 		{title = "Account", account = true},
 		{title = "Bug reports", log = true},
 	}
@@ -1048,7 +1065,8 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			row := Rect{x, y, list_w, row_h}
 			y += row_h + row_gap
 			draw_rect(r, row, BROWSE_PLACEHOLDER)
-			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, fmt.tprintf("Signed in as %s", app.auth.login), BROWSE_TEXT)
+			signed_in := "Signed in (name hidden: streamer mode)" if streamer_active(app) else fmt.tprintf("Signed in as %s", app.auth.login)
+			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, signed_in, BROWSE_TEXT)
 			button := remove_button(app, row, "Sign out")
 			hovered := in_rect(button, app.mouse.x, app.mouse.y)
 			draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
