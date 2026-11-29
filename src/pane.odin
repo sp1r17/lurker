@@ -273,6 +273,7 @@ draw_pane :: proc(app: ^App, p: ^Chat_Pane, focused: bool) {
 	if p.channel == "" {
 		draw_centered(r, .Regular, CHAT_FONT_SIZE * scale, p.messages_rect, "Which channel?", CHAT_SYSTEM_TEXT)
 	} else {
+		p.view.mod_buttons = !app.layout.chat.mod_buttons_off && app.signed_in && pane_moderating(p) && !pane_replaying(app, p)
 		draw_chat_view(a, &p.view, p.messages_rect, scale, filter)
 	}
 
@@ -481,6 +482,17 @@ pane_click :: proc(app: ^App, p: ^Chat_Pane, x, y: f32) {
 		return
 	}
 	box_unfocus(app)
+	if m, button, found := chat_view_mod_at(&p.view, x, y); found {
+		switch button {
+		case .Delete:
+			mod_request(app, p, .Delete, login = m.login, message_id = m.id)
+		case .Timeout:
+			mod_request(app, p, .Timeout, login = m.login, user_id = m.user_id, seconds = DEFAULT_TIMEOUT_SECONDS)
+		case .Ban:
+			mod_request(app, p, .Ban, login = m.login, user_id = m.user_id)
+		}
+		return
+	}
 	if url, found := chat_view_link_at(&p.view, x, y); found {
 		open_url(url)
 		return

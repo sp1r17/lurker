@@ -1,6 +1,7 @@
 package app
 
 import "core:fmt"
+import "core:math"
 import "core:slice"
 import "core:strings"
 import "core:unicode/utf8"
@@ -133,6 +134,9 @@ Chat_Rules :: struct {
 	pinned_off:      bool,
 	prediction_off:  bool,
 	poll_off:        bool,
+	// No delete, timeout and ban buttons before messages in chats the user
+	// moderates.
+	mod_buttons_off: bool,
 }
 
 // Chat bots common enough to hide by name (Chat_Rules.hide_bots), lowercase.
@@ -257,6 +261,10 @@ Chat_View :: struct {
 	message_hits: [dynamic]Message_Hit,
 	link_hits:    [dynamic]Link_Hit,
 	reply_hits:   [dynamic]Rect,
+	// Delete, timeout and ban buttons before each message, set by the pane each
+	// frame for chats the user moderates; where they're drawn.
+	mod_buttons:  bool,
+	mod_hits:     [dynamic]Mod_Hit,
 	// How many messages matched the filter.
 	matches:    int,
 	// Set while drawing: where the messages show. The top one can be partly
@@ -265,6 +273,20 @@ Chat_View :: struct {
 	visible:    Rect,
 	// Text selected by dragging (chat_copy.odin).
 	selection:  Chat_Selection,
+}
+
+// The buttons moderators see before each message.
+Mod_Button :: enum {
+	Delete,
+	Timeout,
+	Ban,
+}
+
+Mod_Hit :: struct {
+	rect:   Rect,
+	// An index into `messages`.
+	index:  int,
+	button: Mod_Button,
 }
 
 Name_Hit :: struct {
@@ -301,6 +323,7 @@ chat_view_destroy :: proc(v: ^Chat_View) {
 	delete(v.message_hits)
 	delete(v.link_hits)
 	delete(v.reply_hits)
+	delete(v.mod_hits)
 }
 
 // Adds messages that have just arrived, taking ownership. Moderation messages fade
@@ -350,7 +373,8 @@ chat_view_add :: proc(v: ^Chat_View, a: ^Assets, scale, width: f32, new_messages
 			}
 		}
 		if v.scroll > 0 {
-			v.scroll += message_layout(a, v.emotes, added, scale, width).height + CHAT_MESSAGE_GAP * scale
+			strip := mod_strip_width(a, scale) if shows_mod_buttons(v, added) else 0
+			v.scroll += message_layout(a, v.emotes, added, scale, width - strip).height + CHAT_MESSAGE_GAP * scale
 		}
 	}
 	trim_messages(v)
@@ -494,6 +518,7 @@ chat_view_clear :: proc(v: ^Chat_View) {
 	clear(&v.message_hits)
 	clear(&v.link_hits)
 	clear(&v.reply_hits)
+	clear(&v.mod_hits)
 	v.scroll = 0
 	v.max_scroll = 0
 	v.selection = {}
@@ -743,6 +768,19 @@ chat_view_misses :: proc(v: ^Chat_View, x, y: f32) -> bool {
 	return v.visible.w > 0 && !in_rect(v.visible, x, y) || chat_view_under_bar(v, x, y)
 }
 
+// The moderation button at (x, y), and the message it's for, if one is drawn there.
+chat_view_mod_at :: proc(v: ^Chat_View, x, y: f32) -> (m: ^Chat_Message, button: Mod_Button, found: bool) {
+	if chat_view_misses(v, x, y) {
+		return nil, {}, false
+	}
+	for hit in v.mod_hits {
+		if in_rect(hit.rect, x, y) && hit.index < len(v.messages) {
+			return &v.messages[hit.index], hit.button, true
+		}
+	}
+	return nil, {}, false
+}
+
 // The login of the name at (x, y), if a name is drawn there.
 chat_view_name_at :: proc(v: ^Chat_View, x, y: f32) -> (login: string, found: bool) {
 	if chat_view_misses(v, x, y) {
@@ -824,6 +862,7 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 	clear(&v.message_hits)
 	clear(&v.link_hits)
 	clear(&v.reply_hits)
+	clear(&v.mod_hits)
 	v.visible = rect
 	clip_begin(r, rect)
 	// Messages are laid out from the newest upwards; `bottom` is the next one's
@@ -844,7 +883,8 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 			}
 			v.matches += 1
 		}
-		layout := message_layout(a, v.emotes, m, scale, content_w)
+		strip := mod_strip_width(a, scale) if shows_mod_buttons(v, m) else 0
+		layout := message_layout(a, v.emotes, m, scale, content_w - strip)
 		top := bottom - layout.height
 		if top < rect.y + rect.h {
 			line := Rect{rect.x, top - gap / 2, rect.w, layout.height + gap}
@@ -872,8 +912,11 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 			if v.rules != nil && v.rules.separators {
 				draw_rect(r, {line.x, line.y, line.w, max(1, scale)}, CHAT_SEPARATOR)
 			}
-			draw_message(a, v, m, layout, rect.x + pad, top, i)
-			append(&v.message_hits, Message_Hit{{rect.x, top - gap / 2, rect.w, layout.height + gap}, i, {rect.x + pad, top}})
+			if strip > 0 {
+				draw_mod_buttons(a, v, m, i, rect.x + pad, top, scale)
+			}
+			draw_message(a, v, m, layout, rect.x + pad + strip, top, i)
+			append(&v.message_hits, Message_Hit{{rect.x, top - gap / 2, rect.w, layout.height + gap}, i, {rect.x + pad + strip, top}})
 		}
 		total += layout.height + gap
 		bottom = top - gap
@@ -1421,5 +1464,78 @@ draw_chat_tooltip :: proc(a: ^Assets, v: ^Chat_View, view_rect, bounds: Rect, x,
 	draw_text(r, .Bold, size, box.x + (box.w - text_width(r, .Bold, size, title)) / 2, ty, title, CHAT_TEXT)
 	if detail != "" {
 		draw_text(r, .Regular, size, box.x + (box.w - text_width(r, .Regular, size, detail)) / 2, ty + lh, detail, CHAT_SYSTEM_TEXT)
+	}
+}
+
+// Whether `m` has moderation buttons before it: someone else's chat message, in
+// a chat the user moderates (Chat_View.mod_buttons).
+shows_mod_buttons :: proc(v: ^Chat_View, m: ^Chat_Message) -> bool {
+	return v.mod_buttons && m.kind != .System && m.login != "" && !m.own
+}
+
+// How much room the moderation buttons take before a message, gap after
+// included: three squares a line high.
+mod_strip_width :: proc(a: ^Assets, scale: f32) -> f32 {
+	size := line_height(&a.renderer, .Regular, CHAT_FONT_SIZE * scale)
+	return 3 * size + 3 * CHAT_MOD_BUTTON_GAP * scale
+}
+
+CHAT_MOD_BUTTON_GAP :: 3
+CHAT_MOD_BUTTON :: Color{0xad, 0xad, 0xb8, 255}
+CHAT_MOD_BAN :: Color{0xeb, 0x5a, 0x5a, 255}
+
+// The delete, timeout and ban buttons before message `index`, on its first
+// line from (x, y). A message that's gone, or can't be named to Twitch, has no
+// delete button; the others stay in their places.
+@(private = "file")
+draw_mod_buttons :: proc(a: ^Assets, v: ^Chat_View, m: ^Chat_Message, index: int, x, y, scale: f32) {
+	r := &a.renderer
+	size := line_height(r, .Regular, CHAT_FONT_SIZE * scale)
+	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical else 255
+	for button, i in Mod_Button {
+		rect := Rect{x + f32(i) * (size + CHAT_MOD_BUTTON_GAP * scale), y, size, size}
+		if button == .Delete && (m.deleted || m.id == "") {
+			continue
+		}
+		color := CHAT_MOD_BAN if button == .Ban else CHAT_MOD_BUTTON
+		color.a = alpha
+		draw_mod_icon(r, button, rect, scale, color)
+		append(&v.mod_hits, Mod_Hit{rect, index, button})
+	}
+}
+
+// A bin, a clock or a no-entry sign in `rect`, drawn in lines.
+@(private = "file")
+draw_mod_icon :: proc(r: ^Renderer, button: Mod_Button, rect: Rect, scale: f32, color: Color) {
+	w := max(1, 1.5 * scale)
+	cx, cy := rect.x + rect.w / 2, rect.y + rect.h / 2
+	radius := rect.h * 0.34
+	circle :: proc(r: ^Renderer, cx, cy, radius, w: f32, color: Color) {
+		SEGMENTS :: 20
+		for i in 0 ..< SEGMENTS {
+			a0 := f32(i) / SEGMENTS * 2 * math.PI
+			a1 := f32(i + 1) / SEGMENTS * 2 * math.PI
+			draw_line(r, cx + radius * math.cos(a0), cy + radius * math.sin(a0), cx + radius * math.cos(a1), cy + radius * math.sin(a1), w, color)
+		}
+	}
+	switch button {
+	case .Delete:
+		top := cy - radius
+		bottom := cy + radius
+		half := radius * 0.75
+		// The lid, its handle, and the bin narrowing towards its foot.
+		draw_line(r, cx - radius, top + w, cx + radius, top + w, w, color)
+		draw_line(r, cx - half / 2, top, cx + half / 2, top, w, color)
+		draw_line(r, cx - half, top + 2 * w, cx - half * 0.8, bottom, w, color)
+		draw_line(r, cx + half, top + 2 * w, cx + half * 0.8, bottom, w, color)
+		draw_line(r, cx - half * 0.8, bottom, cx + half * 0.8, bottom, w, color)
+	case .Timeout:
+		circle(r, cx, cy, radius, w, color)
+		draw_line(r, cx, cy, cx, cy - radius * 0.65, w, color)
+		draw_line(r, cx, cy, cx + radius * 0.5, cy, w, color)
+	case .Ban:
+		circle(r, cx, cy, radius, w, color)
+		d := radius * 0.7071
+		draw_line(r, cx - d, cy - d, cx + d, cy + d, w, color)
 	}
 }
