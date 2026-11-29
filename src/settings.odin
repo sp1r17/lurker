@@ -894,7 +894,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	total_h := pad
 	for s in sections {
 		total_h += lh + row_gap
-		total_h += f32(len(s.switches) + len(s.choices) + int(s.text_size) + int(s.language) + int(s.account) + int(s.log)) * (row_h + row_gap)
+		total_h += f32(len(s.switches) + len(s.choices) + int(s.text_size) + int(s.language) + (account_rows(app) if s.account else 0) + int(s.log)) * (row_h + row_gap)
 		for list in s.lists {
 			n := len(settings_entries(app, list))
 			total_h += row_h + row_gap + (f32(n) * (entry_h + row_gap) if n > 0 else lh_text + row_gap)
@@ -912,7 +912,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	p.copy_log, p.log_folder = {}, {}
 	// The language menu opens below it (browse_click, draw_language_menu).
 	b.language_button = {}
-	app.sign_in.sign_out = {}
+	sign_in_clear_buttons(&app.sign_in)
 	visible :: proc(rect, area: Rect) -> bool {
 		return rect.y + rect.h >= area.y && rect.y <= area.y + area.h
 	}
@@ -1062,17 +1062,93 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		}
 
 		if s.account {
+			si := &app.sign_in
+			hidden := streamer_active(app)
+			// A purple button, at `rect`.
+			account_button :: proc(app: ^App, rect: Rect, label: string, size: f32) {
+				r := &app.assets.renderer
+				hovered := in_rect(rect, app.mouse.x, app.mouse.y)
+				draw_rect(r, rect, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
+				draw_centered(r, .Bold, size, rect, label, BROWSE_TEXT)
+			}
+			// Left of `right`, as remove_button places one at the row's end.
+			before :: proc(app: ^App, row, right: Rect, label: string) -> Rect {
+				b := remove_button(app, row, label)
+				b.x = right.x - 8 * app.scale - b.w
+				return b
+			}
+
+			// The account signed in.
 			row := Rect{x, y, list_w, row_h}
 			y += row_h + row_gap
 			draw_rect(r, row, BROWSE_PLACEHOLDER)
-			signed_in := "Signed in (name hidden: streamer mode)" if streamer_active(app) else fmt.tprintf("Signed in as %s", app.auth.login)
+			signed_in := "Signed in (name hidden: streamer mode)" if hidden else fmt.tprintf("Signed in as %s", app.auth.login)
 			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, signed_in, BROWSE_TEXT)
 			button := remove_button(app, row, "Sign out")
-			hovered := in_rect(button, app.mouse.x, app.mouse.y)
-			draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-			draw_centered(r, .Bold, text_size, button, "Sign out", BROWSE_TEXT)
+			account_button(app, button, "Sign out", text_size)
 			if visible(row, rest) {
-				app.sign_in.sign_out = button
+				si.sign_out = button
+			}
+
+			// The others saved, to switch to.
+			for other, i in app.accounts {
+				row = {x, y, list_w, row_h}
+				y += row_h + row_gap
+				draw_rect(r, row, BROWSE_PLACEHOLDER)
+				name := fmt.tprintf("Account %d", i + 2) if hidden else other.login
+				draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, name, BROWSE_TEXT)
+				remove := remove_button(app, row, "Remove")
+				switch_to := before(app, row, remove, "Switch")
+				account_button(app, remove, "Remove", text_size)
+				account_button(app, switch_to, "Switch", text_size)
+				if visible(row, rest) {
+					si.switch_buttons[i] = switch_to
+					si.remove_buttons[i] = remove
+				}
+			}
+
+			// Adding another: a button, then the code to enter.
+			if len(app.accounts) < MAX_ACCOUNTS - 1 {
+				row = {x, y, list_w, row_h}
+				y += row_h + row_gap
+				draw_rect(r, row, BROWSE_PLACEHOLDER)
+				text_y := row.y + (row.h - lh_name) / 2
+				#partial switch si.state {
+				case .Requesting:
+					draw_text(r, .Regular, name_size, row.x + row_pad, text_y, "Getting a sign-in code…", BROWSE_DIM_TEXT)
+				case .Waiting:
+					cancel := remove_button(app, row, "Cancel")
+					open := before(app, row, cancel, "Open twitch.tv/activate")
+					account_button(app, cancel, "Cancel", text_size)
+					account_button(app, open, "Open twitch.tv/activate", text_size)
+					left := fmt.tprintf("%d:%02d", max(0, (si.expires_at - app.assets.now_ms) / 1000) / 60, max(0, (si.expires_at - app.assets.now_ms) / 1000) % 60)
+					text_room := (open.x - 8 * scale) - (row.x + row_pad)
+					if hidden && !si.code_shown {
+						show := before(app, row, open, "Show code")
+						account_button(app, show, "Show code", text_size)
+						if visible(row, rest) {
+							si.show_code = show
+						}
+						text_room = (show.x - 8 * scale) - (row.x + row_pad)
+						draw_text(r, .Regular, name_size, row.x + row_pad, text_y, fit_text(r, .Regular, name_size, fmt.tprintf("Code hidden: streamer mode · %s", left), text_room), BROWSE_TEXT)
+					} else {
+						draw_text(r, .Regular, name_size, row.x + row_pad, text_y, fit_text(r, .Regular, name_size, fmt.tprintf("Enter the code %s · %s", si.code.user_code, left), text_room), BROWSE_TEXT)
+					}
+					if visible(row, rest) {
+						si.link = open
+						si.add_button = {}
+						// Cancel: the sign-out slot isn't used while adding.
+						si.cancel_button = cancel
+					}
+				case:
+					label := "Couldn't add it; try again" if si.state == .Failed else "Add another account"
+					draw_text(r, .Regular, name_size, row.x + row_pad, text_y, label, BROWSE_TEXT)
+					add := remove_button(app, row, "Add")
+					account_button(app, add, "Add", text_size)
+					if visible(row, rest) {
+						si.add_button = add
+					}
+				}
 			}
 		}
 		if s.log {

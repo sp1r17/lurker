@@ -47,11 +47,22 @@ clone_auth :: proc(a: Auth) -> Auth {
 	}
 }
 
-// The format auth.json is saved in (see saved.odin). 1 added the version.
-AUTH_VERSION :: 1
+// The format auth.json is saved in (see saved.odin). 1 added the version, 2 the
+// other accounts ("others"), which a Lurker before it ignores.
+AUTH_VERSION :: 2
+// The most accounts kept, the one signed in included.
+MAX_ACCOUNTS :: 8
+
+// For tests: the folder auth.json is in instead, so they never touch the real
+// sign-in.
+auth_dir_override: string
 
 // ~/.config/lurker/auth.json, allocated with the temp allocator.
 auth_path :: proc() -> (path: string, ok: bool) {
+	if auth_dir_override != "" {
+		joined, join_err := filepath.join({auth_dir_override, "auth.json"}, context.temp_allocator)
+		return joined, join_err == nil
+	}
 	dir, err := os.user_config_dir(context.temp_allocator)
 	if err != nil {
 		return "", false
@@ -60,35 +71,80 @@ auth_path :: proc() -> (path: string, ok: bool) {
 	return joined, join_err == nil
 }
 
+// auth.json as saved: the account signed in, and the others to switch to.
+@(private = "file")
+Saved_Auth :: struct {
+	version:       int,
+	access_token:  string,
+	refresh_token: string,
+	expires_at:    i64,
+	login:         string,
+	user_id:       string,
+	others:        []Auth,
+}
+
+// The account signed in. load_other_accounts has the rest.
 load_auth :: proc() -> (a: Auth, ok: bool) {
+	stored := read_saved_auth() or_return
+	if stored.access_token == "" {
+		return {}, false
+	}
+	return clone_auth({stored.access_token, stored.refresh_token, stored.expires_at, stored.login, stored.user_id}), true
+}
+
+// The other accounts saved, to switch to (owned).
+load_other_accounts :: proc() -> (others: [dynamic]Auth) {
+	stored, ok := read_saved_auth()
+	if !ok {
+		return
+	}
+	for o in stored.others {
+		if o.access_token != "" && o.user_id != "" && len(others) < MAX_ACCOUNTS - 1 {
+			append(&others, clone_auth(o))
+		}
+	}
+	return
+}
+
+// Allocated with the temp allocator.
+@(private = "file")
+read_saved_auth :: proc() -> (stored: Saved_Auth, ok: bool) {
 	path := auth_path() or_return
 	data, err := os.read_entire_file(path, context.temp_allocator)
 	if err != nil {
 		return {}, false
 	}
-	// Every version so far has the same fields; "version" is left out of Auth.
-	stored: Auth
+	// Every version has these fields; 2 added "others".
 	if json.unmarshal(data, &stored, allocator = context.temp_allocator) != nil || stored.access_token == "" {
 		log.warnf("%s is unreadable; sign in again with --login", path)
 		return {}, false
 	}
-	return clone_auth(stored), true
+	return stored, true
 }
 
-// The tokens are as good as a password, so only the user can read the file.
-save_auth :: proc(a: Auth) -> bool {
+// Saves `a` as the account signed in, with `others` to switch to. Without
+// `others` (a refresh, or --login), keeps those saved already, and the one signed
+// in before when it's someone else, but not `a` itself among them. The tokens are
+// as good as a password, so only the user can read the file.
+save_auth :: proc(a: Auth, others: Maybe([]Auth) = nil) -> bool {
 	path, path_ok := auth_path()
 	if !path_ok {
 		return false
 	}
-	saved := struct {
-		version:       int,
-		access_token:  string,
-		refresh_token: string,
-		expires_at:    i64,
-		login:         string,
-		user_id:       string,
-	}{AUTH_VERSION, a.access_token, a.refresh_token, a.expires_at, a.login, a.user_id}
+	kept := make([dynamic]Auth, context.temp_allocator)
+	if list, given := others.?; given {
+		append(&kept, ..list)
+	} else if stored, ok := read_saved_auth(); ok {
+		if stored.user_id != "" && stored.user_id != a.user_id {
+			append(&kept, Auth{stored.access_token, stored.refresh_token, stored.expires_at, stored.login, stored.user_id})
+		}
+		for o in stored.others {
+			if o.user_id != a.user_id && len(kept) < MAX_ACCOUNTS - 1 {
+				append(&kept, o)
+			}
+		}
+	}
+	saved := Saved_Auth{AUTH_VERSION, a.access_token, a.refresh_token, a.expires_at, a.login, a.user_id, kept[:]}
 	data, marshal_err := json.marshal(saved, {pretty = true}, context.temp_allocator)
 	if marshal_err != nil {
 		return false

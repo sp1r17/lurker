@@ -1253,7 +1253,7 @@ draw_browse_header :: proc(app: ^App, screen: Rect) {
 	right := controls_left - pad
 	b.settings_button = {}
 	// Set by the Settings page while it shows.
-	app.sign_in.sign_out = {}
+	sign_in_clear_buttons(&app.sign_in)
 	b.language_button = {}
 	if app.signed_in {
 		// "R to refresh  ·  login  ·  Settings", with Settings clickable.
