@@ -226,6 +226,12 @@ In chat, Tab completes emote and user names, `:` followed by part of a name open
 the emote picker, dragging over messages selects their text, and right-clicking a
 message offers to reply to it or copy it.
 
+Ctrl+F's search takes filters with the words: `from:name`, `has:link`,
+`has:emote`, `is:mention`, `is:reply`, `is:first`, `is:cheer`, `is:reward`,
+`is:announcement`, `is:mine`, `is:deleted`, `is:sub`, `is:mod`, `is:vip`,
+`is:streamer` and `badge:name`. A `-` before one leaves those messages out
+(`-from:nightbot`).
+
 ## Configuration
 
 By default Lurker signs in with the client ID of Twitch's Android TV app, so no

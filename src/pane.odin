@@ -304,7 +304,7 @@ draw_pane :: proc(app: ^App, p: ^Chat_Pane, focused: bool) {
 	draw_emote_picker(app, p)
 	draw_emote_panel(app, p)
 	if p.searching {
-		draw_box(app, p, .Search, p.search_rect, "" if filter != "" else "Search, or from:name")
+		draw_box(app, p, .Search, p.search_rect, "" if filter != "" else "Search, or from:name, has:link, is:mention…")
 		if filter != "" {
 			// Match count at the box's right edge.
 			count := fmt.tprintf("%d found", p.view.matches)

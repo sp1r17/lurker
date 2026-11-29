@@ -114,3 +114,32 @@ filters_match_words_and_senders :: proc(t: ^testing.T) {
 	testing.expect(t, message_matches(&sys, parse_filter("joined")))
 	testing.expect(t, !message_matches(&sys, parse_filter("from:lirik")))
 }
+
+@(test)
+filters_match_flags_and_badges :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	link := chat("@badges=moderator/1,subscriber/12;first-msg=1 :mod1!mod1@x PRIVMSG #c :see example.com now")
+	defer destroy_chat_message(link)
+	plain := chat("@badges=vip/1;reply-parent-display-name=Mod1;reply-parent-msg-id=abc;reply-parent-user-login=mod1;reply-parent-msg-body=hi :viewer!viewer@x PRIVMSG #c :-_- ok")
+	defer destroy_chat_message(plain)
+	plain.mention = true
+
+	testing.expect(t, message_matches(&link, parse_filter("has:link")))
+	testing.expect(t, !message_matches(&plain, parse_filter("has:link")))
+	testing.expect(t, message_matches(&link, parse_filter("is:first is:mod is:sub")))
+	testing.expect(t, message_matches(&link, parse_filter("badge:mods see")))
+	testing.expect(t, !message_matches(&link, parse_filter("is:vip")))
+	testing.expect(t, message_matches(&plain, parse_filter("is:reply is:mention IS:VIP")))
+	testing.expect(t, !message_matches(&plain, parse_filter("-is:reply")))
+	testing.expect(t, message_matches(&link, parse_filter("-is:reply -badge:vip")))
+	// Several from: are any of them; -from: rules one out.
+	testing.expect(t, message_matches(&plain, parse_filter("from:mod from:view")))
+	testing.expect(t, !message_matches(&plain, parse_filter("-from:viewer")))
+	testing.expect(t, message_matches(&link, parse_filter("-from:viewer")))
+	// Bare words stay words, even with a dash; unknown filters too.
+	testing.expect(t, message_matches(&plain, parse_filter("-_-")))
+	testing.expect(t, !message_matches(&plain, parse_filter("is:nonsense")))
+	sys := system_message("Joined #c")
+	defer destroy_chat_message(sys)
+	testing.expect(t, !message_matches(&sys, parse_filter("-is:reply")))
+}
