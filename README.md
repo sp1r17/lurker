@@ -48,6 +48,8 @@ pre-roll or mid-roll ads.
 - Whispers show in the chat you're watching; send one with `/w name message`
 - More than one account: add others in Settings → Account and switch between
   them there
+- Chats saved to log files if you turn it on in Settings: a file per channel per
+  day, `[12:34:56] name: message`, in Lurker's data folder (`chat-logs`)
 - Streamer mode hides whispers (until it's off), link previews, your account's
   name and the sign-in code, and mutes the mention sound: on, off, or while OBS
   is running (not in the Flatpak, which can't see other programs)

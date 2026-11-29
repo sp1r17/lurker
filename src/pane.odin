@@ -153,6 +153,7 @@ pane_chat_arrived :: proc(app: ^App, p: ^Chat_Pane) {
 		if added > 0 {
 			mentions_collect(app, p, last_line)
 		}
+		chat_logs_collect(app, p, last_line)
 		if !pane_seen(app, p) {
 			p.unread_mentions += added
 		}

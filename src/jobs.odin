@@ -42,6 +42,7 @@ Job_Payload :: union {
 	Mod_Job,
 	Link_Preview_Job,
 	Streamer_Job,
+	Chat_Log_Job,
 	Qualities_Job,
 	Update_Check_Job,
 	Update_Download_Job,
@@ -200,6 +201,8 @@ destroy_job :: proc(job: ^Job) {
 		destroy_mod_job(&p)
 	case Link_Preview_Job:
 		destroy_link_preview_job(&p)
+	case Chat_Log_Job:
+		destroy_chat_log_job(&p)
 	case Qualities_Job:
 		destroy_qualities_job(&p)
 	case Update_Check_Job:

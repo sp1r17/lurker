@@ -126,7 +126,7 @@ Chat, catching up with Chatterino:
   while you stream (done)
 - More than one account, switching between them (done)
 - Custom commands, and changing keyboard shortcuts (done)
-- Saving chats to log files
+- Saving chats to log files (done)
 
 ## 1.0: Release candidate
 
