@@ -327,7 +327,15 @@ irc_chat_messages :: proc(msg: Irc_Message, out: ^[dynamic]Chat_Message, history
 		}
 	case "NOTICE":
 		if !history {
-			append(out, system_message(irc_trailing(msg)))
+			m := system_message(irc_trailing(msg))
+			// AutoMod: it marks the user's message rather than following it.
+			switch kind, _ := irc_tag(msg, "msg-id"); kind {
+			case "msg_rejected":
+				m.clear = .Held
+			case "msg_rejected_mandatory":
+				m.clear = .Blocked
+			}
+			append(out, m)
 		}
 	case "CLEARCHAT", "CLEARMSG":
 		if m, is_mod := moderation_message(msg); is_mod {

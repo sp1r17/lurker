@@ -341,9 +341,10 @@ chat_view_add :: proc(v: ^Chat_View, a: ^Assets, scale, width: f32, new_messages
 			continue
 		}
 		if m.clear != .None {
-			apply_clear(v, m)
-			// A deleted message leaves no line of its own.
-			if len(m.fragments) == 0 {
+			marked := apply_clear(v, m)
+			// A deleted message leaves no line of its own; nor does AutoMod's
+			// notice, once it's marked the user's message.
+			if len(m.fragments) == 0 || marked && (m.clear == .Held || m.clear == .Blocked) {
 				destroy_chat_message(m)
 				continue
 			}
@@ -740,11 +741,26 @@ message_matches :: proc(m: ^Chat_Message, f: Chat_Filter, rules: ^Chat_Rules = n
 	return true
 }
 
+// Applies a moderation message to those before it. For AutoMod's notices, marks
+// the user's latest message held or blocked: false if there's none to mark.
 @(private = "file")
-apply_clear :: proc(v: ^Chat_View, m: Chat_Message) {
+apply_clear :: proc(v: ^Chat_View, m: Chat_Message) -> (marked: bool) {
+	if m.clear == .Held || m.clear == .Blocked {
+		#reverse for &old in v.messages {
+			if old.own && old.held == .None {
+				if m.clear == .Held {
+					held_relabel(&old, .Held, "AutoMod is holding this for moderators to allow or deny")
+				} else {
+					held_relabel(&old, .Blocked, "Not sent: AutoMod blocked it")
+					old.deleted = true
+				}
+				return true
+			}
+		}
+		return false
+	}
 	for &old in v.messages {
-		switch m.clear {
-		case .None:
+		#partial switch m.clear {
 		case .Message:
 			old.deleted ||= old.id == m.clear_target
 		case .User:
@@ -753,6 +769,17 @@ apply_clear :: proc(v: ^Chat_View, m: Chat_Message) {
 			old.deleted ||= old.kind != .System
 		}
 	}
+	return true
+}
+
+// Marks what AutoMod did with `m`, in the label above it.
+held_relabel :: proc(m: ^Chat_Message, state: Held_State, label: string) {
+	m.held = state
+	delete(m.label)
+	m.label = strings.clone(label)
+	// Laid out again, with the new label.
+	m.layout.height = 0
+	m.card_layout.height = 0
 }
 
 // Whether the "More messages below" bar covers (x, y), hiding the messages
@@ -955,7 +982,7 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 // selected of it is highlighted.
 draw_message :: proc(a: ^Assets, v: ^Chat_View, m: ^Chat_Message, layout: ^Message_Layout, x, y: f32, index := -1) {
 	size := CHAT_FONT_SIZE * layout.scale
-	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical else 255
+	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical || m.own && m.held == .Held else 255
 	for item, j in layout.items {
 		rect := Rect{x + item.rect.x, y + item.rect.y, item.rect.w, item.rect.h}
 		if index >= 0 {
