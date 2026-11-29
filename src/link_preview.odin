@@ -11,10 +11,12 @@ import "core:strings"
 // itself, from public addresses only (http_request's public_only); Twitch clips
 // and videos come from Twitch's API, YouTube's from its oEmbed.
 //
-// Pictures only come from PREVIEW_IMAGE_HOSTS: sites that make their own images
-// (thumbnails) or re-encode what's uploaded, so a file crafted to break an image
-// decoder doesn't reach Lurker's as it was sent. Elsewhere, the preview is its
-// text. They're kept in memory only, the last PREVIEW_IMAGES_KEPT of them.
+// Pictures only come from PREVIEW_IMAGE_HOSTS: big sites that make their own
+// images (thumbnails) or re-encode what's uploaded, so a file crafted to break an
+// image decoder doesn't reach Lurker's as it was sent; and Wikimedia's and
+// Imgur's, which serve uploads as they are but are too common in chat to leave
+// out. Elsewhere, the preview is its text. They're kept in memory only, the last
+// PREVIEW_IMAGES_KEPT of them.
 
 // How much of a page is read for its head, and how long it's given.
 LINK_PREVIEW_MAX_BYTES :: 512 * 1024
@@ -27,7 +29,7 @@ LINK_PREVIEW_TITLE_MAX :: 200
 PREVIEW_IMAGES_KEPT :: 16
 
 // Where preview pictures may come from, with their subdomains: Twitch's and
-// YouTube's thumbnails, and sites that re-encode uploads.
+// YouTube's thumbnails, sites that re-encode uploads, then Wikimedia and Imgur.
 @(rodata)
 PREVIEW_IMAGE_HOSTS := [?]string {
 	"static-cdn.jtvnw.net",
@@ -39,6 +41,8 @@ PREVIEW_IMAGE_HOSTS := [?]string {
 	"media.discordapp.net",
 	"opengraph.githubassets.com",
 	"steamstatic.com",
+	"upload.wikimedia.org",
+	"i.imgur.com",
 }
 LINK_PREVIEW_DESCRIPTION_MAX :: 300
 
