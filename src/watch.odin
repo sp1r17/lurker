@@ -133,6 +133,7 @@ Watch :: struct {
 	latency_item:     Rect,
 	raids_item:       Rect,
 	stats_item:       Rect,
+	streamer_item:    Rect,
 	// "All settings", opening the settings window (settings_window.odin).
 	settings_item:    Rect,
 	settings_window:  Settings_Window,
@@ -470,7 +471,7 @@ on_controls :: proc(app: ^App, x, y: f32) -> bool {
 				return true
 			}
 		}
-		if in_rect(w.latency_item, x, y) || in_rect(w.raids_item, x, y) || in_rect(w.stats_item, x, y) || in_rect(w.settings_item, x, y) {
+		if in_rect(w.latency_item, x, y) || in_rect(w.raids_item, x, y) || in_rect(w.stats_item, x, y) || in_rect(w.streamer_item, x, y) || in_rect(w.settings_item, x, y) {
 			return true
 		}
 	}
@@ -516,6 +517,11 @@ controls_click :: proc(app: ^App, x, y: f32) -> bool {
 			watch_toggle_raids(app)
 			return true
 		}
+		if in_rect(w.streamer_item, x, y) {
+			w.quality_menu = false
+			streamer_toggle(app)
+			return true
+		}
 		if in_rect(w.stats_item, x, y) {
 			watch_toggle_stats(app)
 			return true
@@ -553,6 +559,7 @@ draw_controls :: proc(app: ^App) {
 	w.latency_item = {}
 	w.raids_item = {}
 	w.stats_item = {}
+	w.streamer_item = {}
 	w.settings_item = {}
 	if !controls_visible(app) {
 		return
@@ -586,8 +593,8 @@ draw_controls :: proc(app: ^App) {
 		return
 	}
 
-	// The qualities, a divider, then the low latency, raid and stats switches,
-	// and all the settings when signed in.
+	// The qualities, a divider, then the low latency, raid, stats and streamer
+	// mode switches, and all the settings when signed in.
 	// Grows with the text size, to fit its labels.
 	item_h := MENU_ITEM_HEIGHT * scale * r.text_scale
 	divider := 9 * scale
@@ -605,7 +612,7 @@ draw_controls :: proc(app: ^App) {
 		lh_regular := line_height(r, .Regular, size)
 		menu_w = max(menu_w, text_width(r, .Bold, size, labels[i]) + 2 * pad + lh_regular * 0.55 + 8 * scale)
 	}
-	extras := 4 if app.signed_in else 3
+	extras := 5 if app.signed_in else 4
 	menu_h := item_h * f32(items + extras) + divider
 	menu := Rect{w.quality_button.x + w.quality_button.w - menu_w, w.quality_button.y - 6 * scale - menu_h, menu_w, menu_h}
 	hidden := menu_hover_begin(app, menu)
@@ -625,8 +632,10 @@ draw_controls :: proc(app: ^App) {
 	draw_menu_item(app, w.raids_item, "Follow raids", !app.layout.raids_off)
 	w.stats_item = {menu.x, below + 2 * item_h, menu.w, item_h}
 	draw_menu_item(app, w.stats_item, "Stream stats", app.layout.stats)
+	w.streamer_item = {menu.x, below + 3 * item_h, menu.w, item_h}
+	draw_menu_item(app, w.streamer_item, "Streamer mode", streamer_active(app))
 	if app.signed_in {
-		w.settings_item = {menu.x, below + 3 * item_h, menu.w, item_h}
+		w.settings_item = {menu.x, below + 4 * item_h, menu.w, item_h}
 		draw_menu_item(app, w.settings_item, "All settings…", false)
 	}
 }
@@ -1227,7 +1236,7 @@ draw_watch :: proc(app: ^App) {
 		}
 		for p in w.panes {
 			if !pane_covered(p, app.mouse.x, app.mouse.y) {
-				if app.layout.chat.link_previews && in_rect(p.messages_rect, app.mouse.x, app.mouse.y) {
+				if app.layout.chat.link_previews && !streamer_active(app) && in_rect(p.messages_rect, app.mouse.x, app.mouse.y) {
 					if url, rect, found := chat_view_link_hit_at(&p.view, app.mouse.x, app.mouse.y); found {
 						on_link = true
 						if preview := link_preview_for(app, url); preview != nil {

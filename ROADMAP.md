@@ -123,7 +123,7 @@ Chat, catching up with Chatterino:
   description and picture, fetched by Lurker itself (Twitch clips and videos
   through Twitch's API) (done)
 - Streamer mode: hides whispers, link previews and your account's details
-  while you stream
+  while you stream (done)
 - More than one account, switching between them
 - Custom commands, and changing keyboard shortcuts
 - Saving chats to log files

@@ -134,6 +134,8 @@ App :: struct {
 	mentions:        Mentions,
 	// Link previews fetched, and the link hovered (link_preview.odin).
 	previews:        Link_Previews,
+	// Whether OBS is running, for streamer mode (streamer.odin).
+	streamer:        Streamer,
 	// From the last draw: the display scale, and the mouse in pixels.
 	scale:           f32,
 	mouse:           [2]f32,
@@ -329,7 +331,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 		// Wake up for the next animation frame, browse refresh or sign-in poll,
 		// whichever is due first.
 		wait := a.next_frame_ms if a.next_frame_ms >= 0 else -1
-		dues := []int{-1, -1, volume_osd_wait(&app), controls_wait(&app), stream_info_tick(&app), stream_end_tick(&app), stream_retry_tick(&app), text_size_osd_wait(&app), replay_tick(&app), watched_tick(&app), resume_notice_wait(&app), screenshot_notice_wait(&app), buffering_tick(&app), bonus_tick(&app), drops_tick(&app), chat_banner_tick(&app), whispers_tick(&app), live_poll_tick(&app), update_tick(&app), ping_tick(&app), latency_tick(&app), chat_delay_tick(&app), settings_wait(&app), settings_restart_tick(&app), points_tick(&app), mention_sound_tick(&app)}
+		dues := []int{-1, -1, volume_osd_wait(&app), controls_wait(&app), stream_info_tick(&app), stream_end_tick(&app), stream_retry_tick(&app), text_size_osd_wait(&app), replay_tick(&app), watched_tick(&app), resume_notice_wait(&app), screenshot_notice_wait(&app), buffering_tick(&app), bonus_tick(&app), drops_tick(&app), chat_banner_tick(&app), whispers_tick(&app), streamer_tick(&app), live_poll_tick(&app), update_tick(&app), ping_tick(&app), latency_tick(&app), chat_delay_tick(&app), settings_wait(&app), settings_restart_tick(&app), points_tick(&app), mention_sound_tick(&app)}
 		if app.screen == .Browse {
 			dues[0], dues[1] = browse_tick(&app), sign_in_tick(&app)
 		}
@@ -722,6 +724,8 @@ finish_jobs :: proc(app: ^App) {
 			finish_mod_job(app, &p)
 		case Link_Preview_Job:
 			finish_link_preview_job(app, &p)
+		case Streamer_Job:
+			finish_streamer_job(app, &p)
 		case Qualities_Job:
 			finish_qualities_job(app, &p)
 		case Update_Check_Job:
