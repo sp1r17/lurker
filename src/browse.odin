@@ -1262,7 +1262,8 @@ draw_browse_header :: proc(app: ^App, screen: Rect) {
 		b.settings_button = {right - lw, text_y, lw, line_height(r, .Regular, text_size)}
 		hovered := in_rect(b.settings_button, app.mouse.x, app.mouse.y) || b.view == .Settings
 		draw_text(r, .Regular, text_size, b.settings_button.x, text_y, label, BROWSE_TEXT if hovered else BROWSE_ACCENT)
-		login := fmt.tprintf("R to refresh  ·  %s  ·  ", app.auth.login)
+		// Not the account's name in streamer mode.
+		login := "R to refresh  ·  " if streamer_active(app) else fmt.tprintf("R to refresh  ·  %s  ·  ", app.auth.login)
 		right = b.settings_button.x - text_width(r, .Regular, text_size, login)
 		draw_text(r, .Regular, text_size, right, text_y, login, BROWSE_DIM_TEXT)
 	}
