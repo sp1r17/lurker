@@ -87,6 +87,8 @@ Settings_Page :: struct {
 	swatches:   [Setting_List][dynamic]Rect,
 	switches:   [Setting_Switch]Rect,
 	choices:    [Setting_Choice]Rect,
+	// Each action's key, clicked to change it (bindings.odin).
+	shortcuts:  [Shortcut_Action]Rect,
 	smaller:    Rect,
 	larger:     Rect,
 	copy_log:   Rect,
@@ -123,6 +125,7 @@ browse_open_settings :: proc(app: ^App) {
 	if b.view == .Settings {
 		return
 	}
+	app.rebinding = nil
 	if b.view == .Search {
 		browse_search_close(app)
 	}
@@ -674,6 +677,14 @@ settings_click :: proc(app: ^App, x, y: f32) -> bool {
 		}
 	}
 	settings_unfocus(app)
+	// A click anywhere stops waiting for a key; on an action, waits for its.
+	app.rebinding = nil
+	for a in Shortcut_Action {
+		if in_rect(p.shortcuts[a], x, y) {
+			app.rebinding = a
+			return true
+		}
+	}
 	for s in Setting_Switch {
 		if in_rect(p.switches[s], x, y) {
 			setting_toggle(app, s)
@@ -890,8 +901,8 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		switches: []Setting_Switch,
 		choices:  []Setting_Choice,
 		lists:    []Setting_List,
-		// The text size, the language, the account and the log rows.
-		text_size, language, account, log: bool,
+		// The text size, the language, the account, the log and the shortcut rows.
+		text_size, language, account, log, shortcuts: bool,
 		// Shown only where there are notifications (NOTIFICATIONS_SUPPORTED).
 		notifications: bool,
 	}
@@ -901,6 +912,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
 		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames, .Custom_Commands}},
+		{title = "Shortcuts", shortcuts = true},
 		{title = "Blocked", lists = {.Blocked_Channels, .Blocked_Categories}},
 		{title = "Streamer mode", choices = {.Streamer_Mode}},
 		{title = "Account", account = true},
@@ -918,7 +930,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	total_h := pad
 	for s in sections {
 		total_h += lh + row_gap
-		total_h += f32(len(s.switches) + len(s.choices) + int(s.text_size) + int(s.language) + (account_rows(app) if s.account else 0) + int(s.log)) * (row_h + row_gap)
+		total_h += f32(len(s.switches) + len(s.choices) + int(s.text_size) + int(s.language) + (account_rows(app) if s.account else 0) + int(s.log) + (len(Shortcut_Action) if s.shortcuts else 0)) * (row_h + row_gap)
 		for list in s.lists {
 			n := len(settings_entries(app, list))
 			total_h += row_h + row_gap + (f32(n) * (entry_h + row_gap) if n > 0 else lh_text + row_gap)
@@ -932,6 +944,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 
 	p.switches = {}
 	p.choices = {}
+	p.shortcuts = {}
 	p.smaller, p.larger = {}, {}
 	p.copy_log, p.log_folder = {}, {}
 	// The language menu opens below it (browse_click, draw_language_menu).
@@ -984,6 +997,44 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			}
 			if hovering(app, row, rest) {
 				tip, tip_row = choice_tips[c], row
+			}
+		}
+
+		if s.shortcuts {
+			for a in Shortcut_Action {
+				row := Rect{x, y, list_w, row_h}
+				y += row_h + row_gap
+				draw_rect(r, row, BROWSE_PLACEHOLDER)
+				label := SHORTCUT_DEFAULTS[a].label
+				draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, label, BROWSE_TEXT)
+				waiting := app.rebinding == a
+				value := key_binding_label(shortcut_binding(app, a))
+				switch {
+				case waiting:
+					value = "Press a key · Esc cancels · Backspace resets"
+				case app.layout.shortcuts[a].key == 0:
+					// Its default key given to another action: it has none now.
+					for o in Shortcut_Action {
+						if o != a && app.layout.shortcuts[o] == SHORTCUT_DEFAULTS[a].binding {
+							value = fmt.tprintf("None (%s went to %s)", value, SHORTCUT_DEFAULTS[o].label)
+						}
+					}
+				case app.layout.shortcuts[a].key != 0:
+					if other, taken := shortcut_taken_from(app, a); taken {
+						value = fmt.tprintf("%s (instead of %s)", value, SHORTCUT_DEFAULTS[other].label)
+					} else {
+						value = fmt.tprintf("%s (was %s)", value, key_binding_label(SHORTCUT_DEFAULTS[a].binding))
+					}
+				}
+				label_w := text_width(r, .Regular, name_size, label)
+				value = fit_text(r, .Regular, text_size, value, max(row.w - label_w - 2 * row_pad - 24 * scale, 0))
+				vw := text_width(r, .Regular, text_size, value)
+				button := Rect{row.x + row.w - row_pad - vw, row.y + (row.h - lh_text) / 2, vw, lh_text}
+				hovered := in_rect(button, app.mouse.x, app.mouse.y)
+				draw_text(r, .Regular, text_size, button.x, button.y, value, BROWSE_TEXT if hovered || waiting else BROWSE_ACCENT)
+				if visible(row, rest) {
+					p.shortcuts[a] = button
+				}
 			}
 		}
 
