@@ -5,7 +5,7 @@ import "core:slice"
 import "core:strconv"
 import "core:strings"
 
-CHAT_COMMANDS_HELP :: "Commands: /me, /w, /mentions, /color, /marker, /highlight, /unhighlight, /highlights, /ignore, /unignore, /ignores; for moderators /ban, /unban, /timeout, /untimeout, /clear, /vip, /unvip, /shoutout, /announce, /slow, /followers, /subscribers, /emoteonly, /uniquechat (and their \"off\"s); for the streamer /mod, /unmod, /raid, /unraid, /poll, /endpoll"
+CHAT_COMMANDS_HELP :: "Commands: /me, /w, /mentions, /color, /marker, /highlight, /unhighlight, /highlights, /ignore, /unignore, /ignores; for moderators /ban, /unban, /timeout, /untimeout, /clear, /vip, /unvip, /shoutout, /announce, /slow, /followers, /subscribers, /emoteonly, /uniquechat (and their \"off\"s); for the streamer /mod, /unmod, /raid, /unraid, /poll, /endpoll; and your own, from Settings"
 
 // Runs a command typed in the chat box, other than /me (which is sent). Returns
 // false if `text` isn't one.

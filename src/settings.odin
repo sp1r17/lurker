@@ -65,6 +65,8 @@ Setting_List :: enum {
 	Ignored_Phrases,
 	// Names of the user's own for people (chat_nicknames.odin).
 	Nicknames,
+	// The user's own chat commands (chat_custom.odin).
+	Custom_Commands,
 	Blocked_Channels,
 	Blocked_Categories,
 	// The channels muted, or chosen, for live notifications (Layout.notify_only).
@@ -212,6 +214,8 @@ settings_entries :: proc(app: ^App, list: Setting_List) -> []string {
 		return app.layout.chat.ignored_phrases[:]
 	case .Nicknames:
 		return nickname_entries(app.layout.chat.nicknames[:])
+	case .Custom_Commands:
+		return app.layout.chat.commands[:]
 	case .Blocked_Channels:
 		return blocked_list(&app.blocked, .Channel)[:]
 	case .Blocked_Categories:
@@ -266,6 +270,22 @@ settings_add :: proc(app: ^App, list: Setting_List, typed: string) -> bool {
 		}
 		chat_ignore_phrase(app, phrase)
 		return true
+	case .Custom_Commands:
+		command := normalize_custom_command(text)
+		if command == "" {
+			return false
+		}
+		// A new text for a name that has one replaces it.
+		trigger, _, _ := split_custom_command(command)
+		for i := len(app.layout.chat.commands) - 1; i >= 0; i -= 1 {
+			if old, _, _ := split_custom_command(app.layout.chat.commands[i]); old == trigger {
+				delete(app.layout.chat.commands[i])
+				ordered_remove(&app.layout.chat.commands, i)
+			}
+		}
+		rule_add(&app.layout.chat.commands, command)
+		layout_save(&app.layout)
+		return true
 	case .Nicknames:
 		login, nickname, ok := parse_nickname(text)
 		if !ok {
@@ -312,6 +332,9 @@ settings_remove :: proc(app: ^App, list: Setting_List, i: int) {
 		chat_unignore(app, strings.clone(entries[i], context.temp_allocator))
 	case .Ignored_Phrases:
 		rule_remove(&app.layout.chat.ignored_phrases, strings.clone(entries[i], context.temp_allocator))
+		layout_save(&app.layout)
+	case .Custom_Commands:
+		rule_remove(&app.layout.chat.commands, strings.clone(entries[i], context.temp_allocator))
 		layout_save(&app.layout)
 	case .Nicknames:
 		nickname_remove(&app.layout.chat.nicknames, i)
@@ -854,6 +877,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Ignored            = {"Ignored users", "Add a login", "No one is ignored.", "Messages from these people are hidden in every chat."},
 		.Ignored_Phrases    = {"Ignored phrases", "Add a phrase, or phrase -> words", "No phrases are ignored.", "Chat messages with any of these in them are hidden. Write phrase -> other words to show those words in its place instead, or phrase -> to take it out. Phrases are as highlight phrases are: whole words ignoring case, or /a regular expression/."},
 		.Nicknames          = {"Nicknames", "name -> nickname", "No one has a nickname.", "Your own names for people, shown in chat in place of theirs. Replies and mentions still use their real name; Ctrl+F finds them by either."},
+		.Custom_Commands    = {"Commands", "/name -> text", "No commands of your own.", "Typing /name sends the text. {1} is the first word typed after it, {2+} the second on, {channel} the chat's channel and {me} your name. The text can be a command itself, as in /tm -> /timeout {1} 10m."},
 		.Blocked_Channels   = {"Channels", "Block a channel by its login", "No channels blocked.", "Left out of the stream lists, search, your offline follows and live notifications."},
 		.Blocked_Categories = {"Categories", "Block a category by its name", "No categories blocked.", "Left out of the categories, and streams in them out of the stream lists and search."},
 		.Notify_Channels    = {"Muted channels", "Mute a channel by its login", "No channels muted.", "Followed channels that don't notify when they go live."},
@@ -876,7 +900,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		{title = "General", switches = general_switches, choices = {.Start_View}, text_size = true},
 		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
-		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames}},
+		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames, .Custom_Commands}},
 		{title = "Blocked", lists = {.Blocked_Channels, .Blocked_Categories}},
 		{title = "Streamer mode", choices = {.Streamer_Mode}},
 		{title = "Account", account = true},

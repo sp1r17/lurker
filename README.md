@@ -240,6 +240,11 @@ settings are stored in `~/.config/lurker` (`%APPDATA%\lurker` on Windows).
 
 On macOS, use Cmd instead of Ctrl, and Option+Left / Right to move by word.
 
+Commands of your own go in Settings → Chat → Commands, as `/name -> text`:
+`{1}` is the first word typed after the name, `{2+}` the second on, `{channel}`
+the chat's channel and `{me}` your name. The text can be a command itself, as in
+`/tm -> /timeout {1} 10m`.
+
 In chat, Tab completes emote and user names, `:` followed by part of a name opens
 the emote picker, dragging over messages selects their text, and right-clicking a
 message offers to reply to it or copy it.
