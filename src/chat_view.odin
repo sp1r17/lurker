@@ -502,7 +502,6 @@ find_words :: proc(text, phrase: string, from := 0) -> int {
 
 // Keeps the newest CHAT_MAX_MESSAGES, dropping the oldest once there are
 // CHAT_TRIM_BATCH more.
-@(private = "file")
 trim_messages :: proc(v: ^Chat_View) {
 	if len(v.messages) < CHAT_MAX_MESSAGES + CHAT_TRIM_BATCH {
 		return

@@ -145,7 +145,14 @@ pane_chat_arrived :: proc(app: ^App, p: ^Chat_Pane) {
 	}
 	chat_delay_hold(app, p, &arrived)
 	if len(arrived) > 0 {
+		last_line: i64 = -1
+		if n := len(p.view.messages); n > 0 {
+			last_line = p.view.messages[n - 1].line
+		}
 		added, alerts := chat_view_add(&p.view, &app.assets, app.scale, pane_text_width(app, p), arrived[:], app.auth.login if app.signed_in else "")
+		if added > 0 {
+			mentions_collect(app, p, last_line)
+		}
 		if !pane_seen(app, p) {
 			p.unread_mentions += added
 		}

@@ -806,6 +806,8 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 			watch_close_pane(app, focused)
 		case sdl.K_COMMA:
 			settings_window_toggle(app)
+		case sdl.K_M:
+			mentions_toggle(app)
 		case sdl.K_C:
 			for p in w.panes {
 				if p.view.selection.shown {
@@ -832,6 +834,8 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 			message_menu_close(&w.message_menu)
 		case w.card.open:
 			user_card_close(app)
+		case app.mentions.open:
+			app.mentions.open = false
 		case focused.searching:
 			search_close(app, focused)
 		case:
@@ -983,6 +987,9 @@ watch_click :: proc(app: ^App, x, y: f32) {
 		user_card_click(app, x, y)
 		return
 	}
+	if mentions_click(app, x, y) {
+		return
+	}
 	// The chats over the video are drawn over its buttons, so they take the click.
 	if !on_chat_overlay(app, x, y) && controls_click(app, x, y) {
 		return
@@ -1052,6 +1059,9 @@ watch_scroll :: proc(app: ^App, x, y, wheel_y: f32) {
 		return
 	}
 	if user_card_scroll(app, x, y, wheel_y) {
+		return
+	}
+	if mentions_scroll(app, x, y, wheel_y) {
 		return
 	}
 	if p, _ := pane_at(app, x, y); p != nil {
@@ -1199,6 +1209,7 @@ draw_watch :: proc(app: ^App) {
 	// Beside it, the button putting them over the video or back beside it.
 	w.overlay_button = {h.x + h.h, h.y, h.h, h.h}
 	draw_overlay_button(app, w.overlay_button)
+	draw_mentions(app)
 	draw_user_card(app)
 	if w.card.open {
 		screen := Rect{0, 0, w.video_rect.w, w.video_rect.h}

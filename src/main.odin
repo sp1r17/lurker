@@ -128,8 +128,10 @@ App :: struct {
 	next_pane_id:    int,
 	layout:          Layout,
 	chat_wake_event: u32,
-	// Pushed when the raid listener has news (raid.odin).
+	// Pushed when the EventSub listener has news (eventsub.odin).
 	eventsub_event:  u32,
+	// Mentions from every chat, while Lurker runs (mentions.odin).
+	mentions:        Mentions,
 	// From the last draw: the display scale, and the mouse in pixels.
 	scale:           f32,
 	mouse:           [2]f32,
@@ -279,6 +281,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	player_set_audio_delay(&app.player, app.layout.audio_delay_ms)
 	a.renderer.text_scale = f32(app.layout.text_size) / 100
 	defer layout_destroy(&app.layout)
+	defer mentions_destroy(&app.mentions)
 	app.watched = watched_load()
 	defer {
 		watched_save(&app.watched)
