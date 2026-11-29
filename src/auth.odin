@@ -15,7 +15,9 @@ import "core:time"
 // involved, so nothing secret ships in the binary.
 DEVICE_URL :: "https://id.twitch.tv/oauth2/device"
 VALIDATE_URL :: "https://id.twitch.tv/oauth2/validate"
-AUTH_SCOPES :: "chat:read chat:edit user:read:follows user:read:subscriptions moderator:manage:banned_users moderator:manage:chat_messages"
+// What Lurker asks Twitch to let it do. Moderating and the chat's other commands
+// need most of these (MOD_ACTIONS); AutoMod's held messages the last.
+AUTH_SCOPES :: "chat:read chat:edit user:read:follows user:read:subscriptions moderator:manage:banned_users moderator:manage:chat_messages channel:manage:vips channel:manage:moderators channel:manage:raids moderator:manage:shoutouts moderator:manage:announcements channel:manage:polls channel:manage:broadcast moderator:manage:chat_settings user:manage:chat_color moderator:manage:automod"
 DEVICE_GRANT_TYPE :: "urn:ietf:params:oauth:grant-type:device_code"
 
 // A signed-in user. Strings are owned; free with destroy_auth.
