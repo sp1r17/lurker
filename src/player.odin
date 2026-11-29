@@ -284,10 +284,10 @@ player_load :: proc(p: ^Player, url: string, low_latency := false, buffer_ms := 
 }
 
 // Plays `url` to be looked at only (a preview): no audio track decoded at all,
-// and no cache.
+// no cache, and no yt-dlp trying the address when it doesn't load.
 player_load_silent :: proc(p: ^Player, url: string) {
 	stats_reset(&p.stats)
-	load_with_options(p, url, {"aid=no", "cache=no", "demuxer-max-bytes=4MiB"})
+	load_with_options(p, url, {"aid=no", "cache=no", "demuxer-max-bytes=4MiB", "ytdl=no"})
 }
 
 // Plays `url` from `start` seconds in (for a past broadcast). With

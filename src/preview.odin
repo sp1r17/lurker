@@ -10,6 +10,13 @@ import "core:strings"
 // the stream's address; mpv plays it directly, with no audio at all.
 
 PREVIEW_DELAY_MS :: 500
+// Fresh tries when a preview ends before its first frame: fetching straight
+// from Twitch's edge (rather than through streamlink, which retries) can fail
+// now and then ("Error decoding the received TLS packet").
+PREVIEW_RETRIES :: 1
+// How long a preview has to show its first frame before it counts as failed:
+// mpv can go on trying after a first segment that wouldn't load.
+PREVIEW_START_MS :: 6_000
 
 Preview :: struct {
 	player:      Player,
@@ -25,6 +32,10 @@ Preview :: struct {
 	playing:     bool,
 	// A frame is in to show, over the thumbnail.
 	has_frame:   bool,
+	// Tries made again for this channel, and when the one playing started
+	// (Assets.now_ms).
+	retries:     int,
+	started_at:  int,
 	// The thumbnail's size in pixels when last drawn, for preview_prepare.
 	size:        [2]i32,
 }
@@ -60,20 +71,22 @@ preview_draw :: proc(app: ^App, channel: string, thumb: Rect) {
 	if p.channel != channel {
 		delete(p.channel)
 		p.channel = strings.clone(channel)
-		p.request += 1
-		jobs_add(
-			&a.jobs,
-			run_preview_job,
-			Preview_Job {
-				channel = strings.clone(channel),
-				request = p.request,
-				client_id = strings.clone(app.client_id),
-				token = strings.clone(app.auth.access_token if app.signed_in else ""),
-			},
-		)
+		p.retries = 0
+		preview_lookup(app)
 		return
 	}
-	if !p.playing || !p.has_frame {
+	if p.playing && !p.has_frame {
+		// No frame in time: as if it had ended (preview_failed).
+		if left := p.started_at + PREVIEW_START_MS - a.now_ms; left > 0 {
+			if a.next_frame_ms < 0 || left < a.next_frame_ms {
+				a.next_frame_ms = left
+			}
+		} else {
+			preview_failed(app)
+		}
+		return
+	}
+	if !p.playing {
 		return
 	}
 	p.size = {i32(thumb.w), i32(thumb.h)}
@@ -99,6 +112,23 @@ preview_prepare :: proc(app: ^App) {
 	} else {
 		player_render(&p.player)
 	}
+}
+
+// Asks streamlink for p.channel's address; finish_preview_job plays it.
+@(private = "file")
+preview_lookup :: proc(app: ^App) {
+	p := &app.preview
+	p.request += 1
+	jobs_add(
+		&app.assets.jobs,
+		run_preview_job,
+		Preview_Job {
+			channel = strings.clone(p.channel),
+			request = p.request,
+			client_id = strings.clone(app.client_id),
+			token = strings.clone(app.auth.access_token if app.signed_in else ""),
+		},
+	)
 }
 
 // The mouse is on no card: any preview stops.
@@ -182,12 +212,36 @@ finish_preview_job :: proc(app: ^App, job: ^Preview_Job) {
 	player_load_silent(&p.player, job.url)
 	p.playing = true
 	p.has_frame = false
+	p.started_at = app.assets.now_ms
 }
 
-// mpv has events for the preview's player: handled, so its queue empties.
+// mpv has events for the preview's player: handled, so its queue empties. One
+// that ends before showing anything is tried again with a fresh address; one
+// that ends after (the stream went offline) just stops.
 preview_events :: proc(app: ^App) {
-	if app.preview.ready {
-		_ = player_handle_events(&app.preview.player)
+	p := &app.preview
+	if !p.ready {
+		return
+	}
+	events := player_handle_events(&p.player)
+	if .Ended in events && p.playing {
+		preview_failed(app)
+	}
+}
+
+// The preview stopped, or never showed a frame: tried again with a fresh
+// address if it never showed one and there are tries left; otherwise the
+// thumbnail stays.
+@(private = "file")
+preview_failed :: proc(app: ^App) {
+	p := &app.preview
+	shown := p.has_frame
+	player_command(&p.player, {"stop"})
+	p.playing = false
+	p.has_frame = false
+	if !shown && p.retries < PREVIEW_RETRIES && p.channel != "" && p.channel == p.hovered {
+		p.retries += 1
+		preview_lookup(app)
 	}
 }
 
