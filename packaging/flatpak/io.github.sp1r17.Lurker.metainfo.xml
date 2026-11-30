@@ -49,6 +49,11 @@
     <category>Video</category>
   </categories>
   <releases>
+    <release version="0.13.0" date="2026-11-30">
+      <description>
+        <p>Going back from a stream keeps it playing in a mini player while you browse, and resting the mouse on a live stream's card previews it there. There's a Black theme and a choice of accent colour, Ctrl+comma opens Settings over the stream, and you can switch between several accounts. In chat, you can select and copy text, bet on predictions and vote in polls, see every mention of you with Ctrl+M, search with filters such as from: and has:link, see GIFs and reward names, highlight people and badges, ignore or replace phrases, give people nicknames, and add your own commands. Moderators get buttons on each message, AutoMod's held messages and more of Twitch's chat commands; some need you to sign in again. Streamer mode hides private details, keyboard shortcuts can be changed, and link previews, chat logs, and a sound and taskbar flash on mentions can be turned on. Reruns are marked, and clicks no longer reach messages hidden under the top of the chat.</p>
+      </description>
+    </release>
     <release version="0.12.1" date="2026-11-24">
       <description>
         <p>Hovering a setting shows what it does. On Windows, Lurker only installs updates signed with its own key, and a slow connection no longer cuts the update's download short. Lurker refuses oversized downloads and images, and keeps its safety checks on in release builds, so a malformed chat message or emote makes it stop instead of misbehaving. Copy log leaves out the channels you watched, links you opened and your account and folder names. The Flatpak no longer freezes while listing audio devices.</p>

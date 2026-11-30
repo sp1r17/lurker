@@ -1,6 +1,6 @@
 # Roadmap to 1.0
 
-Lurker 0.12.0 covers almost everything people do on Twitch as viewers: browsing,
+Lurker 0.13.0 covers almost everything people do on Twitch as viewers: browsing,
 live streams, past broadcasts and clips, chat with third-party emotes, and basic
 moderation. Lurker is for Twitch only. Every feature planned for 1.0 lands
 before it, since 1.0 starts with a feature freeze; after that, 1.0 is about being
@@ -71,9 +71,23 @@ README, and rely on.
 - Notifications for title and category changes, and the keyboard shortcut list
   (`?`)
 
-## 0.13: Bigger features
+## 0.13: Chat and browsing (released)
 
-Left over from 0.12:
+- A mini player while browsing, and a preview of a stream when hovering its card
+- Themes: Dark or Black (OLED), with an accent colour; settings over the stream
+- Chat, catching up with Chatterino: selecting and copying text, sounds and
+  flashes on mentions, a Mentions view, search filters, highlighted people and
+  badges, ignored and replaced phrases, nicknames, reward names and announcement
+  colors, link previews, custom commands, and chat logs
+- Polls above the chat, voting in them, betting on predictions, and GIFs
+- Moderation: buttons on each message, AutoMod's held messages, and more of
+  Twitch's chat commands
+- More than one account, streamer mode, changing keyboard shortcuts, and reruns
+  marked on stream cards
+
+## 0.14: Multistream and buffered mode
+
+Left over from 0.13:
 
 - Sign the Windows installer and executable, through SignPath Foundation's free
   signing for open-source projects
@@ -86,47 +100,12 @@ Left over from 0.12:
 
 New:
 
-- Multistream: two to four streams at once, side by side or one large with the
-  others small, choosing which one is heard
-- A mini player while browsing: the stream being watched keeps playing in a
-  small window (done)
-- A preview of a stream when hovering its card (done)
 - A buffered mode, the opposite of low latency: rewinding a live stream by a
   few seconds, saving the last minute to a file, speeding up slightly to catch
   up when the stream falls behind, and smooth motion on high refresh rate
   screens
-- Themes: Dark or Black (OLED), with an accent colour (done)
-
-Chat, catching up with Chatterino:
-
-- Selecting and copying chat text, and Copy message on a message's right-click
-  menu (done)
-- A sound and a flashing taskbar entry on mentions and highlight phrases, each
-  optional (done)
-- Messages sent with a channel point reward marked with the reward's name, and
-  announcements in their color (done)
-- Polls above the chat, as predictions are (done)
-- Highlighting everyone's messages from chosen people or with a chosen badge
-  (VIPs, subscribers...), each in a color of its own; highlight phrases as
-  whole words, with case, or as regular expressions (done)
-- Ignoring phrases as well as people, or replacing them with other words
-  (done)
-- Nicknames: your own name for someone, shown in place of theirs (done)
-- Search filters in Ctrl+F: `from:`, `has:link`, `is:mention` and the like
-  (done)
-- Moderation from the chat: timeout, ban and delete buttons on each message,
-  AutoMod's held messages to allow or deny, and `/vip`, `/mod`, `/raid`,
-  `/shoutout`, `/announce`, `/poll`, `/marker`, `/slow` and `/color`; for
-  everyone, a note when AutoMod holds your own message (done)
-- A Mentions view: every mention of you, from all the chats open (done)
-- Link previews on hovering a link, off by default: the page's title,
-  description and picture, fetched by Lurker itself (Twitch clips and videos
-  through Twitch's API) (done)
-- Streamer mode: hides whispers, link previews and your account's details
-  while you stream (done)
-- More than one account, switching between them (done)
-- Custom commands, and changing keyboard shortcuts (done)
-- Saving chats to log files (done)
+- Multistream: two to four streams at once, side by side or one large with the
+  others small, choosing which one is heard
 
 ## 1.0: Release candidate
 
