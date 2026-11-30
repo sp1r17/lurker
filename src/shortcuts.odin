@@ -28,8 +28,10 @@ SHORTCUTS :: [?]Shortcut {
 	{"R", "Refresh (or start a frozen stream again)"},
 	{"Enter", "Chat in the focused split, or play an offline channel's last broadcast"},
 	{"Ctrl+T / Ctrl+W", "Open / close a chat split"},
-	{"Ctrl+,", "Settings (when browsing)"},
+	{"Ctrl+,", "Settings, over the stream while watching"},
 	{"Ctrl+F", "Search the chat, or channels when browsing"},
+	{"Ctrl+M", "Mentions of you, from every chat"},
+	{"Ctrl+C", "Copy chat text selected by dragging over it"},
 	{"/", "Search channels"},
 	{"Ctrl+= / Ctrl+- / Ctrl+0, or Ctrl+scroll", "Text size"},
 	{"Esc, or the mouse's back button", "Back"},
@@ -63,9 +65,23 @@ draw_shortcuts :: proc(app: ^App, screen: Rect) {
 	gap := 24 * scale
 	lh := line_height(r, .Regular, size) + 4 * scale
 	title_h := line_height(r, .Bold, title_size) + 12 * scale
-	list := SHORTCUTS
+	defaults := SHORTCUTS
+	list := make([dynamic]Shortcut, context.temp_allocator)
+	append(&list, ..defaults[:])
+	// Then the ones moved in Settings → Shortcuts, under a heading of their own.
+	changed := false
+	for b, a in app.layout.shortcuts {
+		if b.key == 0 {
+			continue
+		}
+		if !changed {
+			append(&list, Shortcut{"", ""}, Shortcut{"Yours", "changed in Settings → Shortcuts"})
+			changed = true
+		}
+		append(&list, Shortcut{key_binding_label(b), SHORTCUT_DEFAULTS[a].label})
+	}
 	keys_w, action_w: f32
-	for s in list {
+	for s in list[:] {
 		keys_w = max(keys_w, text_width(r, .Bold, size, shortcut_keys(s.keys)))
 		action_w = max(action_w, text_width(r, .Regular, size, s.action))
 	}
@@ -78,7 +94,7 @@ draw_shortcuts :: proc(app: ^App, screen: Rect) {
 	clip_begin(r, panel)
 	draw_text(r, .Bold, title_size, panel.x + pad, panel.y + pad, "Keyboard shortcuts", BROWSE_TEXT)
 	action_x := panel.x + pad + keys_w + gap
-	for s, i in list {
+	for s, i in list[:] {
 		y := panel.y + pad + title_h + f32(i) * lh
 		draw_text(r, .Bold, size, panel.x + pad, y, shortcut_keys(s.keys), BROWSE_TEXT)
 		draw_text(r, .Regular, size, action_x, y, fit_text(r, .Regular, size, s.action, panel.x + panel.w - pad - action_x), BROWSE_DIM_TEXT)

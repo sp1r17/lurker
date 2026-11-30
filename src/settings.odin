@@ -20,6 +20,14 @@ Setting_Switch :: enum {
 	Chat_Separators,
 	Chat_Still_Emotes,
 	Chat_Chatter_Count,
+	Chat_Mention_Sound,
+	Chat_Mention_Flash,
+	Chat_Pinned,
+	Chat_Prediction,
+	Chat_Poll,
+	Chat_Mod_Buttons,
+	Chat_Link_Previews,
+	Chat_Logs,
 	Chat_Overlay,
 	Chat_Sync,
 	Next_Clip,
@@ -42,6 +50,7 @@ Setting_Choice :: enum {
 	Chat_Overlay_Size,
 	Chat_Overlay_Background,
 	Notify_For,
+	Streamer_Mode,
 	Start_View,
 }
 
@@ -49,7 +58,16 @@ Setting_Choice :: enum {
 // entry to take it out.
 Setting_List :: enum {
 	Highlights,
+	// Chosen people and badges, each in a colour (chat_highlights.odin).
+	Highlight_People,
+	Highlight_Badges,
 	Ignored,
+	// Phrases that hide messages, or are replaced (chat_ignores.odin).
+	Ignored_Phrases,
+	// Names of the user's own for people (chat_nicknames.odin).
+	Nicknames,
+	// The user's own chat commands (chat_custom.odin).
+	Custom_Commands,
 	Blocked_Channels,
 	Blocked_Categories,
 	// The channels muted, or chosen, for live notifications (Layout.notify_only).
@@ -66,12 +84,17 @@ Settings_Page :: struct {
 	// Set while drawing.
 	boxes:      [Setting_List]Rect,
 	remove:     [Setting_List][dynamic]Rect,
+	// Each chosen person's or badge's colour, clicked to change it.
+	swatches:   [Setting_List][dynamic]Rect,
 	switches:   [Setting_Switch]Rect,
 	choices:    [Setting_Choice]Rect,
+	// Each action's key, clicked to change it (bindings.odin).
+	shortcuts:  [Shortcut_Action]Rect,
 	smaller:    Rect,
 	larger:     Rect,
 	copy_log:   Rect,
 	log_folder: Rect,
+	chat_logs_folder: Rect,
 	// When the Copy log button goes back from saying "Copied", in assets.now_ms.
 	copied_until: int,
 	// What the setting under the mouse does, and since when it's been there
@@ -95,6 +118,7 @@ settings_page_destroy :: proc(p: ^Settings_Page) {
 	for list in Setting_List {
 		input_destroy(&p.inputs[list])
 		delete(p.remove[list])
+		delete(p.swatches[list])
 	}
 }
 
@@ -103,6 +127,7 @@ browse_open_settings :: proc(app: ^App) {
 	if b.view == .Settings {
 		return
 	}
+	app.rebinding = nil
 	if b.view == .Search {
 		browse_search_close(app)
 	}
@@ -184,8 +209,18 @@ settings_entries :: proc(app: ^App, list: Setting_List) -> []string {
 	switch list {
 	case .Highlights:
 		return app.layout.chat.highlights[:]
+	case .Highlight_People:
+		return highlight_entry_names(app.layout.chat.people[:])
+	case .Highlight_Badges:
+		return highlight_entry_names(app.layout.chat.badges[:])
 	case .Ignored:
 		return app.layout.chat.ignored[:]
+	case .Ignored_Phrases:
+		return app.layout.chat.ignored_phrases[:]
+	case .Nicknames:
+		return nickname_entries(app.layout.chat.nicknames[:])
+	case .Custom_Commands:
+		return app.layout.chat.commands[:]
 	case .Blocked_Channels:
 		return blocked_list(&app.blocked, .Channel)[:]
 	case .Blocked_Categories:
@@ -203,11 +238,27 @@ settings_add :: proc(app: ^App, list: Setting_List, typed: string) -> bool {
 	text := strings.trim_space(typed)
 	switch list {
 	case .Highlights:
-		phrase := strings.to_lower(text, context.temp_allocator)
+		phrase := normalize_phrase(text)
 		if phrase == "" {
 			return false
 		}
 		rule_add(&app.layout.chat.highlights, phrase)
+		layout_save(&app.layout)
+		return true
+	case .Highlight_People:
+		login := strings.to_lower(strings.trim_left(text, "@"), context.temp_allocator)
+		if !valid_login(login) {
+			return false
+		}
+		highlight_entry_add(&app.layout.chat.people, login)
+		layout_save(&app.layout)
+		return true
+	case .Highlight_Badges:
+		set := badge_set_name(text)
+		if set == "" {
+			return false
+		}
+		highlight_entry_add(&app.layout.chat.badges, set)
 		layout_save(&app.layout)
 		return true
 	case .Ignored:
@@ -216,6 +267,37 @@ settings_add :: proc(app: ^App, list: Setting_List, typed: string) -> bool {
 			return false
 		}
 		chat_ignore(app, login)
+		return true
+	case .Ignored_Phrases:
+		phrase := normalize_ignore(text)
+		if phrase == "" {
+			return false
+		}
+		chat_ignore_phrase(app, phrase)
+		return true
+	case .Custom_Commands:
+		command := normalize_custom_command(text)
+		if command == "" {
+			return false
+		}
+		// A new text for a name that has one replaces it.
+		trigger, _, _ := split_custom_command(command)
+		for i := len(app.layout.chat.commands) - 1; i >= 0; i -= 1 {
+			if old, _, _ := split_custom_command(app.layout.chat.commands[i]); old == trigger {
+				delete(app.layout.chat.commands[i])
+				ordered_remove(&app.layout.chat.commands, i)
+			}
+		}
+		rule_add(&app.layout.chat.commands, command)
+		layout_save(&app.layout)
+		return true
+	case .Nicknames:
+		login, nickname, ok := parse_nickname(text)
+		if !ok {
+			return false
+		}
+		nickname_set(&app.layout.chat.nicknames, login, nickname)
+		chat_nicknames_changed(app)
 		return true
 	case .Blocked_Channels:
 		return block(app, .Channel, text)
@@ -245,8 +327,23 @@ settings_remove :: proc(app: ^App, list: Setting_List, i: int) {
 	case .Highlights:
 		rule_remove(&app.layout.chat.highlights, strings.clone(entries[i], context.temp_allocator))
 		layout_save(&app.layout)
+	case .Highlight_People:
+		highlight_entry_remove(&app.layout.chat.people, i)
+		layout_save(&app.layout)
+	case .Highlight_Badges:
+		highlight_entry_remove(&app.layout.chat.badges, i)
+		layout_save(&app.layout)
 	case .Ignored:
 		chat_unignore(app, strings.clone(entries[i], context.temp_allocator))
+	case .Ignored_Phrases:
+		rule_remove(&app.layout.chat.ignored_phrases, strings.clone(entries[i], context.temp_allocator))
+		layout_save(&app.layout)
+	case .Custom_Commands:
+		rule_remove(&app.layout.chat.commands, strings.clone(entries[i], context.temp_allocator))
+		layout_save(&app.layout)
+	case .Nicknames:
+		nickname_remove(&app.layout.chat.nicknames, i)
+		chat_nicknames_changed(app)
 	case .Blocked_Channels:
 		unblock(app, .Channel, i)
 	case .Blocked_Categories:
@@ -286,6 +383,22 @@ setting_on :: proc(app: ^App, s: Setting_Switch) -> bool {
 		return l.chat.still_emotes
 	case .Chat_Chatter_Count:
 		return l.chat.chatter_count
+	case .Chat_Mention_Sound:
+		return l.chat.mention_sound
+	case .Chat_Mention_Flash:
+		return l.chat.mention_flash
+	case .Chat_Pinned:
+		return !l.chat.pinned_off
+	case .Chat_Prediction:
+		return !l.chat.prediction_off
+	case .Chat_Poll:
+		return !l.chat.poll_off
+	case .Chat_Mod_Buttons:
+		return !l.chat.mod_buttons_off
+	case .Chat_Link_Previews:
+		return l.chat.link_previews
+	case .Chat_Logs:
+		return l.chat_logs
 	case .Chat_Overlay:
 		return l.chat_overlay
 	case .Chat_Sync:
@@ -355,6 +468,12 @@ setting_value :: proc(app: ^App, c: Setting_Choice) -> string {
 		return labels[l.chat_overlay_background]
 	case .Notify_For:
 		return "Only channels you choose" if app.layout.notify_only else "All followed channels"
+	case .Streamer_Mode:
+		labels := STREAMER_MODE_LABELS
+		if l.streamer_mode == .Obs && streamer_active(app) {
+			return "While OBS is running (on now)"
+		}
+		return labels[l.streamer_mode]
 	case .Start_View:
 		return BROWSE_TAB_LABELS[app.layout.start_view]
 	}
@@ -377,11 +496,17 @@ setting_next :: proc(app: ^App, c: Setting_Choice) {
 	case .Latency_Buffer:
 		buffers := LOW_LATENCY_BUFFERS
 		l.latency_buffer_ms = next(buffers[:], l.latency_buffer_ms)
+		// Only low latency keeps a buffer.
+		if l.low_latency {
+			settings_stream_changed(app)
+		}
 	case .Max_Quality:
 		heights := MAX_HEIGHTS
 		l.max_height = next(heights[:], l.max_height)
+		settings_stream_changed(app)
 	case .Video_Enhancement:
 		l.video_enhancement = Video_Enhancement((int(l.video_enhancement) + 1) % len(Video_Enhancement))
+		settings_stream_changed(app)
 	case .Audio_Device:
 		// The system's choice, then each output; one no longer there goes back to
 		// the system's.
@@ -420,6 +545,13 @@ setting_next :: proc(app: ^App, c: Setting_Choice) {
 		l.chat_overlay_background = Chat_Overlay_Background((int(l.chat_overlay_background) + 1) % len(Chat_Overlay_Background))
 	case .Notify_For:
 		l.notify_only = !l.notify_only
+	case .Streamer_Mode:
+		// Off, on, and while OBS runs where that can be seen.
+		next := Streamer_Mode((int(l.streamer_mode) + 1) % len(Streamer_Mode))
+		if next == .Obs && !streamer_detection_available() {
+			next = .Off
+		}
+		l.streamer_mode = next
 	case .Start_View:
 		views := START_VIEWS
 		at := 0
@@ -430,7 +562,8 @@ setting_next :: proc(app: ^App, c: Setting_Choice) {
 		}
 		l.start_view = views[(at + 1) % len(views)]
 	}
-	// Nothing is playing while browsing: the next stream picks it up.
+	// The stream settings start a stream playing again (settings_stream_changed);
+	// otherwise the next stream picks them up.
 	layout_save(l)
 }
 
@@ -442,13 +575,13 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 	case .Update_Checks:
 		update_checks_toggle(app)
 	case .Low_Latency:
-		// Nothing is playing while browsing: the next stream picks it up.
 		app.layout.low_latency = !app.layout.low_latency
 		layout_save(&app.layout)
+		settings_stream_changed(app)
 	case .Follow_Raids:
 		app.layout.raids_off = !app.layout.raids_off
 		layout_save(&app.layout)
-		watch_listen_for_raids(app)
+		watch_listen(app)
 	case .Chat_Timestamps:
 		app.layout.chat.timestamps = !app.layout.chat.timestamps
 		layout_save(&app.layout)
@@ -476,9 +609,42 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 	case .Chat_Chatter_Count:
 		app.layout.chat.chatter_count = !app.layout.chat.chatter_count
 		layout_save(&app.layout)
-	case .Chat_Overlay:
-		app.layout.chat_overlay = !app.layout.chat_overlay
+	case .Chat_Mention_Sound:
+		app.layout.chat.mention_sound = !app.layout.chat.mention_sound
 		layout_save(&app.layout)
+		// Played once on switching it on, to hear what it sounds like.
+		if app.layout.chat.mention_sound {
+			mention_alert(app, 1)
+		}
+	case .Chat_Mention_Flash:
+		app.layout.chat.mention_flash = !app.layout.chat.mention_flash
+		layout_save(&app.layout)
+	case .Chat_Pinned:
+		app.layout.chat.pinned_off = !app.layout.chat.pinned_off
+		layout_save(&app.layout)
+	case .Chat_Prediction:
+		app.layout.chat.prediction_off = !app.layout.chat.prediction_off
+		layout_save(&app.layout)
+	case .Chat_Poll:
+		app.layout.chat.poll_off = !app.layout.chat.poll_off
+		layout_save(&app.layout)
+	case .Chat_Mod_Buttons:
+		app.layout.chat.mod_buttons_off = !app.layout.chat.mod_buttons_off
+		layout_save(&app.layout)
+	case .Chat_Link_Previews:
+		app.layout.chat.link_previews = !app.layout.chat.link_previews
+		layout_save(&app.layout)
+	case .Chat_Logs:
+		app.layout.chat_logs = !app.layout.chat_logs
+		layout_save(&app.layout)
+	case .Chat_Overlay:
+		if app.screen == .Watch {
+			// As O does, showing the chats again when they come back beside it.
+			watch_toggle_overlay(app)
+		} else {
+			app.layout.chat_overlay = !app.layout.chat_overlay
+			layout_save(&app.layout)
+		}
 	case .Chat_Sync:
 		app.layout.chat_sync = !app.layout.chat_sync
 		layout_save(&app.layout)
@@ -518,6 +684,14 @@ settings_click :: proc(app: ^App, x, y: f32) -> bool {
 		}
 	}
 	settings_unfocus(app)
+	// A click anywhere stops waiting for a key; on an action, waits for its.
+	app.rebinding = nil
+	for a in Shortcut_Action {
+		if in_rect(p.shortcuts[a], x, y) {
+			app.rebinding = a
+			return true
+		}
+	}
 	for s in Setting_Switch {
 		if in_rect(p.switches[s], x, y) {
 			setting_toggle(app, s)
@@ -534,6 +708,10 @@ settings_click :: proc(app: ^App, x, y: f32) -> bool {
 		if log_copy() {
 			p.copied_until = app.assets.now_ms + LOG_COPIED_MS
 		}
+		return true
+	}
+	if in_rect(p.chat_logs_folder, x, y) {
+		chat_logs_open_folder()
 		return true
 	}
 	if in_rect(p.log_folder, x, y) {
@@ -555,6 +733,13 @@ settings_click :: proc(app: ^App, x, y: f32) -> bool {
 				return true
 			}
 		}
+		for rect, i in p.swatches[list] {
+			if rect.w > 0 && in_rect(rect, x, y) {
+				highlight_entry_recolor(&app.layout.chat.people if list == .Highlight_People else &app.layout.chat.badges, i)
+				layout_save(&app.layout)
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -569,7 +754,10 @@ language_setting_label :: proc(app: ^App) -> string {
 	return fmt.tprintf("%s, %s", language_name(app.layout.language), others)
 }
 
-draw_settings :: proc(app: ^App, content: Rect) {
+// The Settings page in `content`: the browse screen's, or `floating` in the
+// settings window over a stream (settings_window.odin), with a close button
+// rather than a back button and no account row. Returns its heading's strip.
+draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: Rect) {
 	r := &app.assets.renderer
 	b := &app.browse
 	p := &b.settings
@@ -581,13 +769,21 @@ draw_settings :: proc(app: ^App, content: Rect) {
 	lh := line_height(r, .Bold, tab_size)
 	heading_h := lh + pad
 
-	// A back button and the heading, like a category's.
-	b.back_button = {content.x + pad / 2, content.y + pad / 2, 36 * scale * r.text_scale, heading_h}
+	// A back button and the heading, like a category's; floating, the heading
+	// and a close button at the right.
+	heading = {content.x, content.y, content.w, pad / 2 + heading_h}
+	button_w := 36 * scale * r.text_scale
+	if floating {
+		b.back_button = {content.x + content.w - pad / 2 - button_w, content.y + pad / 2, button_w, heading_h}
+	} else {
+		b.back_button = {content.x + pad / 2, content.y + pad / 2, button_w, heading_h}
+	}
 	if in_rect(b.back_button, app.mouse.x, app.mouse.y) {
 		draw_rect(r, b.back_button, BROWSE_CARD_HOVER)
 	}
-	draw_centered(r, .Bold, tab_size * 1.6, b.back_button, "‹", BROWSE_TEXT)
-	draw_text(r, .Bold, tab_size, b.back_button.x + b.back_button.w + 8 * scale, content.y + pad / 2 + (heading_h - lh) / 2, "Settings", BROWSE_TEXT)
+	draw_centered(r, .Bold, tab_size * (1.2 if floating else 1.6), b.back_button, "×" if floating else "‹", BROWSE_TEXT)
+	title_x := content.x + pad if floating else b.back_button.x + b.back_button.w + 8 * scale
+	draw_text(r, .Bold, tab_size, title_x, content.y + pad / 2 + (heading_h - lh) / 2, "Settings", BROWSE_TEXT)
 	top := content.y + pad / 2 + heading_h
 	rest := Rect{content.x, top, content.w, content.y + content.h - top}
 
@@ -616,6 +812,14 @@ draw_settings :: proc(app: ^App, content: Rect) {
 		.Chat_Separators      = "Lines between messages",
 		.Chat_Still_Emotes    = "Still emotes instead of animated ones",
 		.Chat_Chatter_Count   = "Show how many are in the chat, above it",
+		.Chat_Mention_Sound   = "Sound on mentions",
+		.Chat_Mention_Flash   = "Flash in the taskbar on mentions",
+		.Chat_Pinned          = "Show the pinned message above the chat",
+		.Chat_Prediction      = "Show predictions above the chat",
+		.Chat_Poll            = "Show polls above the chat",
+		.Chat_Mod_Buttons     = "Moderation buttons on messages",
+		.Chat_Link_Previews   = "Preview links on hover",
+		.Chat_Logs            = "Save chats to log files",
 		.Chat_Overlay         = "Chat over the video (O)",
 		.Chat_Sync     = "Delay chat to match the stream",
 		.Next_Clip     = "Play the next clip when one ends",
@@ -636,6 +840,7 @@ draw_settings :: proc(app: ^App, content: Rect) {
 		.Chat_Overlay_Size       = "Chat over the video: size",
 		.Chat_Overlay_Background = "Chat over the video: background",
 		.Notify_For     = "Notify for",
+		.Streamer_Mode  = "Streamer mode",
 		.Start_View     = "Start page",
 	}
 	// What each does, shown when it's hovered.
@@ -653,6 +858,14 @@ draw_settings :: proc(app: ^App, content: Rect) {
 		.Chat_Separators      = "A thin line between chat messages.",
 		.Chat_Still_Emotes    = "Animated emotes stay on their first frame, for a calmer chat.",
 		.Chat_Chatter_Count   = "How many people are in the chat of the channel you're watching, above it.",
+		.Chat_Mention_Sound   = "A short chime when a message mentions you or has one of your highlight phrases.",
+		.Chat_Mention_Flash   = "Lurker's taskbar entry flashes when a message mentions you or has one of your highlight phrases, until you switch to it.",
+		.Chat_Pinned          = "The message the channel's moderators pinned, above its chat. Click it to minimize or expand it.",
+		.Chat_Prediction      = "A running prediction and how the channel points are split, above the chat. Click it to minimize or expand it.",
+		.Chat_Poll            = "A running poll with a bar for each choice, and its result for a minute after. Click it to minimize or expand it.",
+		.Chat_Mod_Buttons     = "In chats you moderate, buttons before each message to delete it, time its sender out for 10 minutes, or ban them.",
+		.Chat_Logs            = "Every chat you have open, a file per channel per day: \"[12:34:56] name: message\". Not the messages from before you joined, or chat replay.",
+		.Chat_Link_Previews   = "A link's title, description and picture when you rest the mouse on it. Lurker fetches the page itself, so its site sees your IP address. Pictures only come from Twitch, YouTube, Wikipedia, Imgur and a few other big sites.",
 		.Chat_Overlay         = "Chat on top of the video instead of beside it. O turns it on and off while watching.",
 		.Chat_Sync     = "Holds chat back by the stream's delay, so it reacts to what you see instead of ahead of it.",
 		.Next_Clip     = "When a clip ends, the next one in the list plays.",
@@ -673,6 +886,7 @@ draw_settings :: proc(app: ^App, content: Rect) {
 		.Chat_Overlay_Size       = "How much of the video chat over it covers. Drag its edges on the video for any size.",
 		.Chat_Overlay_Background = "How see-through the background of chat over the video is.",
 		.Notify_For     = "Every followed channel but the ones you mute, or only the ones you choose. The list is below.",
+		.Streamer_Mode  = "Hides whispers (they show once it's off), link previews, your account's name and the sign-in code, and mutes the mention sound. \"While OBS is running\" isn't offered in the Flatpak, which can't see other programs.",
 		.Start_View     = "The tab Lurker opens on.",
 	}
 	TEXT_SIZE_TIP :: "Makes all of Lurker's text larger or smaller. Ctrl and the mouse wheel do it too."
@@ -681,8 +895,13 @@ draw_settings :: proc(app: ^App, content: Rect) {
 	lists := [Setting_List]struct {
 		label, hint, none, tip: string,
 	} {
-		.Highlights         = {"Highlight phrases", "Add a word or phrase", "Only mentions of you are highlighted.", "Chat messages with any of these in them stand out, as mentions of you do."},
+		.Highlights         = {"Highlight phrases", "Add a word or phrase", "Only mentions of you are highlighted.", "Chat messages with any of these in them stand out, as mentions of you do. Whole words, ignoring case; or write a regular expression between slashes, /like this/, with an i after it to ignore case."},
+		.Highlight_People   = {"Highlighted people", "Add a login", "No one is highlighted.", "Everyone's messages from these people stand out, each in its own colour. Click a colour to change it."},
+		.Highlight_Badges   = {"Highlighted badges", "vip, sub, mod, founder...", "No badges are highlighted.", "Messages from everyone with one of these badges stand out, each in its own colour. Click a colour to change it."},
 		.Ignored            = {"Ignored users", "Add a login", "No one is ignored.", "Messages from these people are hidden in every chat."},
+		.Ignored_Phrases    = {"Ignored phrases", "Add a phrase, or phrase -> words", "No phrases are ignored.", "Chat messages with any of these in them are hidden. Write phrase -> other words to show those words in its place instead, or phrase -> to take it out. Phrases are as highlight phrases are: whole words ignoring case, or /a regular expression/."},
+		.Nicknames          = {"Nicknames", "name -> nickname", "No one has a nickname.", "Your own names for people, shown in chat in place of theirs. Replies and mentions still use their real name; Ctrl+F finds them by either."},
+		.Custom_Commands    = {"Commands", "/name -> text", "No commands of your own.", "Typing /name sends the text. {1} is the first word typed after it, {2+} the second on, {channel} the chat's channel and {me} your name. The text can be a command itself, as in /tm -> /timeout {1} 10m."},
 		.Blocked_Channels   = {"Channels", "Block a channel by its login", "No channels blocked.", "Left out of the stream lists, search, your offline follows and live notifications."},
 		.Blocked_Categories = {"Categories", "Block a category by its name", "No categories blocked.", "Left out of the categories, and streams in them out of the stream lists and search."},
 		.Notify_Channels    = {"Muted channels", "Mute a channel by its login", "No channels muted.", "Followed channels that don't notify when they go live."},
@@ -695,8 +914,9 @@ draw_settings :: proc(app: ^App, content: Rect) {
 		switches: []Setting_Switch,
 		choices:  []Setting_Choice,
 		lists:    []Setting_List,
-		// The text size, the language, the account and the log rows.
-		text_size, language, account, log: bool,
+		// The text size, the language, the account, the log, the shortcut and the
+		// chat logs' folder rows.
+		text_size, language, account, log, shortcuts, chat_logs: bool,
 		// Shown only where there are notifications (NOTIFICATIONS_SUPPORTED).
 		notifications: bool,
 	}
@@ -705,14 +925,18 @@ draw_settings :: proc(app: ^App, content: Rect) {
 		{title = "General", switches = general_switches, choices = {.Start_View}, text_size = true},
 		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
-		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Ignored}},
+		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames, .Custom_Commands}},
+		{title = "Shortcuts", shortcuts = true},
 		{title = "Blocked", lists = {.Blocked_Channels, .Blocked_Categories}},
+		{title = "Streamer mode", choices = {.Streamer_Mode}},
 		{title = "Account", account = true},
+		{title = "Chat logs", switches = {.Chat_Logs}, chat_logs = true},
 		{title = "Bug reports", log = true},
 	}
 	sections := make([dynamic]Section, context.temp_allocator)
 	for s in all_sections {
-		if NOTIFICATIONS_SUPPORTED || !s.notifications {
+		// Signing out mid-stream is left to the browse screen's page.
+		if (NOTIFICATIONS_SUPPORTED || !s.notifications) && !(floating && s.account) {
 			append(&sections, s)
 		}
 	}
@@ -721,7 +945,7 @@ draw_settings :: proc(app: ^App, content: Rect) {
 	total_h := pad
 	for s in sections {
 		total_h += lh + row_gap
-		total_h += f32(len(s.switches) + len(s.choices) + int(s.text_size) + int(s.language) + int(s.account) + int(s.log)) * (row_h + row_gap)
+		total_h += f32(len(s.switches) + len(s.choices) + int(s.text_size) + int(s.language) + (account_rows(app) if s.account else 0) + int(s.log) + int(s.chat_logs) + (len(Shortcut_Action) if s.shortcuts else 0)) * (row_h + row_gap)
 		for list in s.lists {
 			n := len(settings_entries(app, list))
 			total_h += row_h + row_gap + (f32(n) * (entry_h + row_gap) if n > 0 else lh_text + row_gap)
@@ -735,11 +959,13 @@ draw_settings :: proc(app: ^App, content: Rect) {
 
 	p.switches = {}
 	p.choices = {}
+	p.shortcuts = {}
 	p.smaller, p.larger = {}, {}
 	p.copy_log, p.log_folder = {}, {}
+	p.chat_logs_folder = {}
 	// The language menu opens below it (browse_click, draw_language_menu).
 	b.language_button = {}
-	app.sign_in.sign_out = {}
+	sign_in_clear_buttons(&app.sign_in)
 	visible :: proc(rect, area: Rect) -> bool {
 		return rect.y + rect.h >= area.y && rect.y <= area.y + area.h
 	}
@@ -787,6 +1013,44 @@ draw_settings :: proc(app: ^App, content: Rect) {
 			}
 			if hovering(app, row, rest) {
 				tip, tip_row = choice_tips[c], row
+			}
+		}
+
+		if s.shortcuts {
+			for a in Shortcut_Action {
+				row := Rect{x, y, list_w, row_h}
+				y += row_h + row_gap
+				draw_rect(r, row, BROWSE_PLACEHOLDER)
+				label := SHORTCUT_DEFAULTS[a].label
+				draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, label, BROWSE_TEXT)
+				waiting := app.rebinding == a
+				value := key_binding_label(shortcut_binding(app, a))
+				switch {
+				case waiting:
+					value = "Press a key · Esc cancels · Backspace resets"
+				case app.layout.shortcuts[a].key == 0:
+					// Its default key given to another action: it has none now.
+					for o in Shortcut_Action {
+						if o != a && app.layout.shortcuts[o] == SHORTCUT_DEFAULTS[a].binding {
+							value = fmt.tprintf("None (%s went to %s)", value, SHORTCUT_DEFAULTS[o].label)
+						}
+					}
+				case app.layout.shortcuts[a].key != 0:
+					if other, taken := shortcut_taken_from(app, a); taken {
+						value = fmt.tprintf("%s (instead of %s)", value, SHORTCUT_DEFAULTS[other].label)
+					} else {
+						value = fmt.tprintf("%s (was %s)", value, key_binding_label(SHORTCUT_DEFAULTS[a].binding))
+					}
+				}
+				label_w := text_width(r, .Regular, name_size, label)
+				value = fit_text(r, .Regular, text_size, value, max(row.w - label_w - 2 * row_pad - 24 * scale, 0))
+				vw := text_width(r, .Regular, text_size, value)
+				button := Rect{row.x + row.w - row_pad - vw, row.y + (row.h - lh_text) / 2, vw, lh_text}
+				hovered := in_rect(button, app.mouse.x, app.mouse.y)
+				draw_text(r, .Regular, text_size, button.x, button.y, value, BROWSE_TEXT if hovered || waiting else BROWSE_ACCENT)
+				if visible(row, rest) {
+					p.shortcuts[a] = button
+				}
 			}
 		}
 
@@ -849,6 +1113,7 @@ draw_settings :: proc(app: ^App, content: Rect) {
 			}
 			entries := settings_entries(app, list)
 			resize(&p.remove[list], len(entries))
+			resize(&p.swatches[list], len(entries) if list == .Highlight_People || list == .Highlight_Badges else 0)
 			if len(entries) == 0 {
 				draw_text(r, .Regular, text_size, x + row_pad, y, l.none, BROWSE_DIM_TEXT)
 				y += lh_text + row_gap
@@ -857,6 +1122,9 @@ draw_settings :: proc(app: ^App, content: Rect) {
 				entry := Rect{x, y, list_w, entry_h}
 				y += entry_h + row_gap
 				p.remove[list][i] = {}
+				if i < len(p.swatches[list]) {
+					p.swatches[list][i] = {}
+				}
 				if !visible(entry, rest) {
 					continue
 				}
@@ -868,21 +1136,127 @@ draw_settings :: proc(app: ^App, content: Rect) {
 				draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
 				draw_centered(r, .Bold, text_size, button, label, BROWSE_TEXT)
 				tw := button.x - 12 * scale - (entry.x + row_pad)
+				// A chosen person or badge: its colour, before Remove.
+				if i < len(p.swatches[list]) {
+					colors := app.layout.chat.people[:] if list == .Highlight_People else app.layout.chat.badges[:]
+					side := button.h
+					swatch := Rect{button.x - 10 * scale - side, button.y, side, side}
+					p.swatches[list][i] = swatch
+					if in_rect(swatch, app.mouse.x, app.mouse.y) {
+						draw_rect(r, {swatch.x - 2 * scale, swatch.y - 2 * scale, swatch.w + 4 * scale, swatch.h + 4 * scale}, BROWSE_TEXT)
+					}
+					draw_rect(r, swatch, highlight_swatch(colors[i].color))
+					tw = swatch.x - 12 * scale - (entry.x + row_pad)
+				}
 				draw_text(r, .Bold, name_size, entry.x + row_pad, entry.y + row_pad, fit_text(r, .Bold, name_size, name, tw), BROWSE_TEXT)
 			}
 		}
 
 		if s.account {
+			si := &app.sign_in
+			hidden := streamer_active(app)
+			// A purple button, at `rect`.
+			account_button :: proc(app: ^App, rect: Rect, label: string, size: f32) {
+				r := &app.assets.renderer
+				hovered := in_rect(rect, app.mouse.x, app.mouse.y)
+				draw_rect(r, rect, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
+				draw_centered(r, .Bold, size, rect, label, BROWSE_TEXT)
+			}
+			// Left of `right`, as remove_button places one at the row's end.
+			before :: proc(app: ^App, row, right: Rect, label: string) -> Rect {
+				b := remove_button(app, row, label)
+				b.x = right.x - 8 * app.scale - b.w
+				return b
+			}
+
+			// The account signed in.
 			row := Rect{x, y, list_w, row_h}
 			y += row_h + row_gap
 			draw_rect(r, row, BROWSE_PLACEHOLDER)
-			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, fmt.tprintf("Signed in as %s", app.auth.login), BROWSE_TEXT)
+			signed_in := "Signed in (name hidden: streamer mode)" if hidden else fmt.tprintf("Signed in as %s", app.auth.login)
+			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, signed_in, BROWSE_TEXT)
 			button := remove_button(app, row, "Sign out")
-			hovered := in_rect(button, app.mouse.x, app.mouse.y)
-			draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-			draw_centered(r, .Bold, text_size, button, "Sign out", BROWSE_TEXT)
+			account_button(app, button, "Sign out", text_size)
 			if visible(row, rest) {
-				app.sign_in.sign_out = button
+				si.sign_out = button
+			}
+
+			// The others saved, to switch to.
+			for other, i in app.accounts {
+				row = {x, y, list_w, row_h}
+				y += row_h + row_gap
+				draw_rect(r, row, BROWSE_PLACEHOLDER)
+				name := fmt.tprintf("Account %d", i + 2) if hidden else other.login
+				draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, name, BROWSE_TEXT)
+				remove := remove_button(app, row, "Remove")
+				switch_to := before(app, row, remove, "Switch")
+				account_button(app, remove, "Remove", text_size)
+				account_button(app, switch_to, "Switch", text_size)
+				if visible(row, rest) {
+					si.switch_buttons[i] = switch_to
+					si.remove_buttons[i] = remove
+				}
+			}
+
+			// Adding another: a button, then the code to enter.
+			if len(app.accounts) < MAX_ACCOUNTS - 1 {
+				row = {x, y, list_w, row_h}
+				y += row_h + row_gap
+				draw_rect(r, row, BROWSE_PLACEHOLDER)
+				text_y := row.y + (row.h - lh_name) / 2
+				#partial switch si.state {
+				case .Requesting:
+					draw_text(r, .Regular, name_size, row.x + row_pad, text_y, "Getting a sign-in code…", BROWSE_DIM_TEXT)
+				case .Waiting:
+					cancel := remove_button(app, row, "Cancel")
+					open := before(app, row, cancel, "Open twitch.tv/activate")
+					account_button(app, cancel, "Cancel", text_size)
+					account_button(app, open, "Open twitch.tv/activate", text_size)
+					left := fmt.tprintf("%d:%02d", max(0, (si.expires_at - app.assets.now_ms) / 1000) / 60, max(0, (si.expires_at - app.assets.now_ms) / 1000) % 60)
+					text_room := (open.x - 8 * scale) - (row.x + row_pad)
+					if hidden && !si.code_shown {
+						show := before(app, row, open, "Show code")
+						account_button(app, show, "Show code", text_size)
+						if visible(row, rest) {
+							si.show_code = show
+						}
+						text_room = (show.x - 8 * scale) - (row.x + row_pad)
+						draw_text(r, .Regular, name_size, row.x + row_pad, text_y, fit_text(r, .Regular, name_size, fmt.tprintf("Code hidden: streamer mode · %s", left), text_room), BROWSE_TEXT)
+					} else {
+						draw_text(r, .Regular, name_size, row.x + row_pad, text_y, fit_text(r, .Regular, name_size, fmt.tprintf("Enter the code %s · %s", si.code.user_code, left), text_room), BROWSE_TEXT)
+					}
+					if visible(row, rest) {
+						si.link = open
+						si.add_button = {}
+						// Cancel: the sign-out slot isn't used while adding.
+						si.cancel_button = cancel
+					}
+				case:
+					label := "Couldn't add it; try again" if si.state == .Failed else "Add another account"
+					draw_text(r, .Regular, name_size, row.x + row_pad, text_y, label, BROWSE_TEXT)
+					add := remove_button(app, row, "Add")
+					account_button(app, add, "Add", text_size)
+					if visible(row, rest) {
+						si.add_button = add
+					}
+				}
+			}
+		}
+		if s.chat_logs {
+			row := Rect{x, y, list_w, row_h}
+			y += row_h + row_gap
+			draw_rect(r, row, BROWSE_PLACEHOLDER)
+			where_ := "In the chat-logs folder"
+			if dir, ok := chat_logs_dir(); ok {
+				where_ = dir
+			}
+			folder := remove_button(app, row, "Open folder")
+			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, fit_text(r, .Regular, name_size, where_, folder.x - 8 * scale - (row.x + row_pad)), BROWSE_TEXT)
+			hovered := in_rect(folder, app.mouse.x, app.mouse.y)
+			draw_rect(r, folder, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
+			draw_centered(r, .Bold, text_size, folder, "Open folder", BROWSE_TEXT)
+			if visible(row, rest) {
+				p.chat_logs_folder = folder
 			}
 		}
 		if s.log {
@@ -915,6 +1289,7 @@ draw_settings :: proc(app: ^App, content: Rect) {
 		tip = ""
 	}
 	draw_setting_tip(app, tip, tip_row, rest, text_size)
+	return
 }
 
 // What the hovered setting does, below its row (above it without room there),

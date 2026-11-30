@@ -21,18 +21,38 @@ pre-roll or mid-roll ads.
 ## Features
 
 - Browse followed channels (live and offline), top streams and categories, and
-  search channels and categories
-- Chat with 7TV, BTTV and FFZ emotes, badges, replies and an emote picker; open
-  other channels' chats as splits beside the video
+  search channels and categories; reruns their channels tag as such are marked
+- Chat with 7TV, BTTV and FFZ emotes, badges, replies and an emote picker, and
+  the GIPHY GIFs Twitch lets some channels' subscribers send; open other
+  channels' chats as splits beside the video
 - Recent chat history on joining, clickable links, reply threads (click a reply's
   "Replying to" line), and the chat's modes (slow, subscribers only...) above the
   chat box
-- Mentions are highlighted, with a count of unread ones on each chat; add your own
-  highlight phrases and hide people's messages, in Settings or with
-  `/highlight` and `/ignore`
-- User cards with everything someone said in the chat; moderators can time out,
-  ban and delete from them, or with `/timeout`, `/ban` and `/clear`
+- Link previews on hovering a link, if you turn them on in Settings: the page's
+  title and description, fetched by Lurker itself from public addresses only,
+  and its picture when it's from Twitch, YouTube, Wikipedia, Imgur or a few other
+  big sites; Twitch clips and videos from Twitch, YouTube's through its oEmbed
+- Mentions are highlighted, with a count of unread ones on each chat, and can
+  play a sound or flash Lurker in the taskbar; add your own highlight phrases (or
+  `/regular expressions/`), highlight chosen people or badges in colours of their
+  own, and hide people's messages, in Settings or with `/highlight` and `/ignore`
+- Moderators get delete, timeout and ban buttons before each message, and can
+  time out, ban and delete from user cards, or with `/timeout`, `/ban` and
+  `/clear`; user cards also show everything someone said in the chat
+- Messages AutoMod holds show in the chat for moderators to allow or deny; your
+  own, when AutoMod holds them, are marked as waiting
+- Twitch's chat commands: `/vip`, `/shoutout`, `/announce`, `/slow`,
+  `/followers`, `/subscribers` and `/emoteonly` for moderators; `/mod`, `/raid`
+  and `/poll question | choice | choice` for the streamer; `/color` and
+  `/marker` for everyone (type `/` and Enter for the full list)
 - Whispers show in the chat you're watching; send one with `/w name message`
+- More than one account: add others in Settings → Account and switch between
+  them there
+- Chats saved to log files if you turn it on in Settings: a file per channel per
+  day, `[12:34:56] name: message`, in Lurker's data folder (`chat-logs`)
+- Streamer mode hides whispers (until it's off), link previews, your account's
+  name and the sign-in code, and mutes the mention sound: on, off, or while OBS
+  is running (not in the Flatpak, which can't see other programs)
 - Hover a stream card for its full title, or an emote or badge for its name
 - Sort streams by viewers, start time, name or category; live cards show how
   long the stream has been live
@@ -210,8 +230,10 @@ settings are stored in `~/.config/lurker` (`%APPDATA%\lurker` on Windows).
 | R | Refresh (or start a frozen stream again) |
 | Enter | Chat in the focused split, or play an offline channel's last broadcast |
 | Ctrl+T / Ctrl+W | Open / close a chat split |
-| Ctrl+, | Settings (when browsing) |
+| Ctrl+, | Settings, over the stream while watching |
 | Ctrl+F | Search the chat, or channels when browsing |
+| Ctrl+M | Mentions of you, from every chat |
+| Ctrl+C | Copy chat text selected by dragging over it |
 | / | Search channels |
 | Ctrl+= / Ctrl+- / Ctrl+0, or Ctrl+scroll | Text size |
 | Esc, or the mouse's back button | Back |
@@ -220,8 +242,23 @@ settings are stored in `~/.config/lurker` (`%APPDATA%\lurker` on Windows).
 
 On macOS, use Cmd instead of Ctrl, and Option+Left / Right to move by word.
 
+Most of these keys can be changed in Settings → Shortcuts; `?` lists yours
+too.
+
+Commands of your own go in Settings → Chat → Commands, as `/name -> text`:
+`{1}` is the first word typed after the name, `{2+}` the second on, `{channel}`
+the chat's channel and `{me}` your name. The text can be a command itself, as in
+`/tm -> /timeout {1} 10m`.
+
 In chat, Tab completes emote and user names, `:` followed by part of a name opens
-the emote picker, and right-clicking a message replies to it.
+the emote picker, dragging over messages selects their text, and right-clicking a
+message offers to reply to it or copy it.
+
+Ctrl+F's search takes filters with the words: `from:name`, `has:link`,
+`has:emote`, `is:mention`, `is:reply`, `is:first`, `is:cheer`, `is:reward`,
+`is:announcement`, `is:mine`, `is:deleted`, `is:sub`, `is:mod`, `is:vip`,
+`is:streamer` and `badge:name`. A `-` before one leaves those messages out
+(`-from:nightbot`).
 
 ## Configuration
 

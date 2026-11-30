@@ -154,6 +154,16 @@ Message_Accent :: enum {
 	Cheer,
 	// A paid, pinned message (Hype Chat).
 	Paid,
+	// Sent with the "Highlight my message" channel points reward.
+	Highlighted,
+	// Sent with a channel's own channel points reward (Chat_Message.reward_id).
+	Reward,
+	// A moderator's announcement, in the colour they chose (Twitch's "primary"
+	// is the channel's colour, which isn't known here: purple, Twitch's own).
+	Announcement_Blue,
+	Announcement_Green,
+	Announcement_Orange,
+	Announcement_Purple,
 }
 
 Fragment_Kind :: enum {
@@ -176,6 +186,9 @@ Fragment :: struct {
 	emoji:      bool,
 	// No whitespace between this and the fragment before ("hi😀").
 	attached:   bool,
+	// A GIF from GIPHY (Twitch's "gifs" tag): url_1x is its address, `text` its
+	// title in brackets, as Twitch writes it in the message.
+	gif:        bool,
 }
 
 // What a moderation message does to earlier messages.
@@ -187,6 +200,21 @@ Clear_Kind :: enum {
 	User,
 	// The whole chat (CLEARCHAT without a user).
 	All,
+	// The user's own latest message: AutoMod is holding it for moderators
+	// (NOTICE msg_rejected), or blocked it outright (msg_rejected_mandatory).
+	Held,
+	Blocked,
+}
+
+// A message AutoMod held back: the user's own, or, for moderators, someone
+// else's waiting for them to allow or deny it (automod.odin).
+Held_State :: enum {
+	None,
+	Held,
+	Allowed,
+	Denied,
+	Expired,
+	Blocked,
 }
 
 // A message for the chat view. Strings are owned; free with destroy_chat_message.
@@ -201,6 +229,8 @@ Chat_Message :: struct {
 	user_id:   string,
 	// Removed by a moderator: drawn faded.
 	deleted:   bool,
+	// Held back by AutoMod, and what became of it.
+	held:      Held_State,
 	// Mentions the signed-in user.
 	mention:   bool,
 	// Sent by the person using Lurker (chat_view_add).
@@ -213,6 +243,8 @@ Chat_Message :: struct {
 	// Why it's marked out ("First message"), shown above it, or "".
 	accent:    Message_Accent,
 	label:     string,
+	// The channel points reward it was sent with (Twitch's ID), or "". Owned.
+	reward_id: string,
 	// For moderation messages: what to clear when this arrives, and whose
 	// (a message ID or a login).
 	clear:     Clear_Kind,
@@ -251,6 +283,7 @@ destroy_chat_message :: proc(m: Chat_Message) {
 	delete(m.reply_parent)
 	delete(m.thread)
 	delete(m.label)
+	delete(m.reward_id)
 	delete(m.source_room)
 	for b in m.badges {
 		delete(b)
@@ -335,7 +368,8 @@ privmsg_to_chat :: proc(msg: Irc_Message) -> Chat_Message {
 		}
 	}
 	emotes_tag, _ := irc_tag(msg, "emotes")
-	twitch_emote_fragments(text, emotes_tag, &m.fragments)
+	gifs_tag, _ := irc_tag(msg, "gifs")
+	twitch_emote_fragments(text, emotes_tag, &m.fragments, gifs_tag)
 	if parent, is_reply := irc_tag(msg, "reply-parent-display-name"); is_reply {
 		parent_login, _ := irc_tag(msg, "reply-parent-user-login")
 		body, _ := irc_tag(msg, "reply-parent-msg-body")
@@ -358,6 +392,14 @@ privmsg_to_chat :: proc(msg: Irc_Message) -> Chat_Message {
 	} else if bits, cheer := irc_tag(msg, "bits"); cheer {
 		m.accent = .Cheer
 		m.label = fmt.aprintf("Cheered %s bits", bits)
+	} else if msg_id, _ := irc_tag(msg, "msg-id"); msg_id == "highlighted-message" {
+		m.accent = .Highlighted
+		m.label = strings.clone("Highlighted message")
+	} else if reward, _ := irc_tag(msg, "custom-reward-id"); reward != "" {
+		// Named once the channel's rewards are known (rewards.odin).
+		m.accent = .Reward
+		m.reward_id = strings.clone(reward)
+		m.label = reward_label(nil, reward)
 	} else if first, _ := irc_tag(msg, "first-msg"); first == "1" {
 		m.accent = .First
 		m.label = strings.clone("First message")
@@ -485,12 +527,28 @@ TWITCH_EMOTE_URL :: "https://static-cdn.jtvnw.net/emoticons/v2/%s/default/dark/%
 // Splits `text` into text and emote fragments using the emotes tag, which looks like
 // "25:0-4,12-16/1902:6-10": emote IDs with the inclusive character (not byte) ranges
 // where they appear. Ranges that don't fit the text are ignored.
-twitch_emote_fragments :: proc(text, emotes_tag: string, out: ^[dynamic]Fragment) {
+twitch_emote_fragments :: proc(text, emotes_tag: string, out: ^[dynamic]Fragment, gifs_tag := "") {
 	Placement :: struct {
 		id:         string,
 		start, end: int, // character indices, end exclusive
+		// A GIF's address, or "" for an emote.
+		gif_url:    string,
 	}
 	placements := make([dynamic]Placement, context.temp_allocator)
+	// GIFs: "start-end|giphy id|url", comma-separated (one per message so far).
+	gifs := gifs_tag
+	for entry in strings.split_iterator(&gifs, ",") {
+		parts := strings.split(entry, "|", context.temp_allocator)
+		if len(parts) != 3 || !giphy_url_allowed(parts[2]) {
+			continue
+		}
+		a, _, b := strings.partition(parts[0], "-")
+		start, ok_a := strconv.parse_int(a, 10)
+		end, ok_b := strconv.parse_int(b, 10)
+		if ok_a && ok_b && start <= end {
+			append(&placements, Placement{parts[1], start, end + 1, parts[2]})
+		}
+	}
 	rest := emotes_tag
 	for entry in strings.split_iterator(&rest, "/") {
 		id, _, ranges := strings.partition(entry, ":")
@@ -499,7 +557,7 @@ twitch_emote_fragments :: proc(text, emotes_tag: string, out: ^[dynamic]Fragment
 			start, ok_a := strconv.parse_int(a, 10)
 			end, ok_b := strconv.parse_int(b, 10)
 			if ok_a && ok_b && start <= end {
-				append(&placements, Placement{id, start, end + 1})
+				append(&placements, Placement{id, start, end + 1, ""})
 			}
 		}
 	}
@@ -526,21 +584,44 @@ twitch_emote_fragments :: proc(text, emotes_tag: string, out: ^[dynamic]Fragment
 			append(out, Fragment{kind = .Text, text = strings.clone(text[byte_pos:offsets[p.start]])})
 		}
 		name := text[offsets[p.start]:offsets[p.end]]
-		append(
-			out,
-			Fragment {
-				kind = .Emote,
-				text = strings.clone(name),
-				url_1x = fmt.aprintf(TWITCH_EMOTE_URL, p.id, "1.0"),
-				url_2x = fmt.aprintf(TWITCH_EMOTE_URL, p.id, "2.0"),
-			},
-		)
+		if p.gif_url != "" {
+			// Twitch asks that the address be used just as it's given.
+			append(out, Fragment{kind = .Emote, text = strings.clone(name), url_1x = strings.clone(p.gif_url), gif = true})
+		} else {
+			append(
+				out,
+				Fragment {
+					kind = .Emote,
+					text = strings.clone(name),
+					url_1x = fmt.aprintf(TWITCH_EMOTE_URL, p.id, "1.0"),
+					url_2x = fmt.aprintf(TWITCH_EMOTE_URL, p.id, "2.0"),
+				},
+			)
+		}
 		byte_pos = offsets[p.end]
 		char_pos = p.end
 	}
 	if byte_pos < len(text) {
 		append(out, Fragment{kind = .Text, text = strings.clone(text[byte_pos:])})
 	}
+}
+
+// Whether a GIF's address is GIPHY's, over https: the only GIFs Twitch sends,
+// and so the only ones shown.
+giphy_url_allowed :: proc(url: string) -> bool {
+	if !strings.has_prefix(url, "https://") {
+		return false
+	}
+	rest := url[len("https://"):]
+	host := rest
+	if end := strings.index_any(rest, "/?#"); end >= 0 {
+		host = rest[:end]
+	}
+	if strings.contains_any(host, "@:") {
+		return false
+	}
+	host = strings.to_lower(host, context.temp_allocator)
+	return host == "giphy.com" || strings.has_suffix(host, ".giphy.com")
 }
 
 // Replaces words in the message's text fragments that name a third-party emote,

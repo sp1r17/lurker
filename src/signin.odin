@@ -33,6 +33,27 @@ Sign_In :: struct {
 	button:       Rect,
 	link:         Rect,
 	sign_out:     Rect,
+	// In streamer mode the code is hidden until this is clicked: whoever enters
+	// it first signs their account in here.
+	show_code:    Rect,
+	code_shown:   bool,
+	// Settings → Account (set while drawing): adding an account, and switching
+	// to or removing each saved one (app.accounts).
+	add_button:     Rect,
+	cancel_button:  Rect,
+	switch_buttons: [MAX_ACCOUNTS]Rect,
+	remove_buttons: [MAX_ACCOUNTS]Rect,
+}
+
+// Forgets where the account buttons were: the page showing them sets them again.
+sign_in_clear_buttons :: proc(s: ^Sign_In) {
+	s.sign_out = {}
+	s.link = {}
+	s.show_code = {}
+	s.add_button = {}
+	s.cancel_button = {}
+	s.switch_buttons = {}
+	s.remove_buttons = {}
 }
 
 sign_in_destroy :: proc(s: ^Sign_In) {
@@ -69,6 +90,10 @@ sign_in_active :: proc(app: ^App) -> bool {
 // Forgets the sign-in, here and on disk.
 sign_out :: proc(app: ^App) {
 	if !app.signed_in {
+		return
+	}
+	// To the next account saved, if there is one.
+	if account_sign_out(app) {
 		return
 	}
 	destroy_auth(app.auth)
@@ -141,6 +166,7 @@ finish_device_start_job :: proc(app: ^App, p: ^Device_Start_Job) {
 		return
 	}
 	s.code, p.code = p.code, {}
+	s.code_shown = false
 	s.state = .Waiting
 	now := app.assets.now_ms
 	s.interval_ms = int(s.code.interval) * 1000
@@ -188,14 +214,9 @@ finish_device_poll_job :: proc(app: ^App, p: ^Device_Poll_Job) {
 		s.state = .Failed
 	case .Approved:
 		sign_in_cancel(app)
-		if app.signed_in {
-			destroy_auth(app.auth)
-		}
-		app.auth, p.auth = p.auth, {}
-		app.signed_in = true
-		save_auth(app.auth)
-		browse_refresh(app)
-		user_emotes_request(app)
+		approved := p.auth
+		p.auth = {}
+		account_signed_in(app, approved)
 	}
 }
 
@@ -235,7 +256,19 @@ draw_sign_in :: proc(app: ^App, area: Rect) {
 		lw := text_width(r, .Bold, size, link_text)
 		s.link = {area.x + (area.w - lw) / 2, top + lh, lw, lh}
 		draw_text(r, .Bold, size, s.link.x, s.link.y, link_text, BROWSE_ACCENT)
-		draw_centered(r, .Bold, code_size, {area.x, top + 2 * lh + 12 * scale, area.w, code_h}, s.code.user_code, BROWSE_TEXT)
+		code_rect := Rect{area.x, top + 2 * lh + 12 * scale, area.w, code_h}
+		s.show_code = {}
+		if streamer_active(app) && !s.code_shown {
+			label := "Show the code (hidden: streamer mode)"
+			bw := text_width(r, .Bold, size, label) + 32 * scale
+			bh := lh + 16 * scale
+			s.show_code = {area.x + (area.w - bw) / 2, code_rect.y + (code_h - bh) / 2, bw, bh}
+			hovered := in_rect(s.show_code, app.mouse.x, app.mouse.y)
+			draw_rect(r, s.show_code, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
+			draw_centered(r, .Bold, size, s.show_code, label, BROWSE_TEXT)
+		} else {
+			draw_centered(r, .Bold, code_size, code_rect, s.code.user_code, BROWSE_TEXT)
+		}
 		remaining := max(0, (s.expires_at - app.assets.now_ms) / 1000)
 		draw_centered(
 			r,
@@ -255,11 +288,29 @@ sign_in_click :: proc(app: ^App, x, y: f32) -> bool {
 	switch {
 	case s.button.w > 0 && in_rect(s.button, x, y):
 		sign_in_start(app)
+	case s.state == .Waiting && s.show_code.w > 0 && in_rect(s.show_code, x, y):
+		s.code_shown = true
 	case s.link.w > 0 && in_rect(s.link, x, y):
 		_ = sdl.OpenURL(strings.clone_to_cstring(s.code.verification_uri, context.temp_allocator))
 	case s.sign_out.w > 0 && in_rect(s.sign_out, x, y):
 		sign_out(app)
+	case s.add_button.w > 0 && in_rect(s.add_button, x, y):
+		sign_in_start(app)
+	case s.cancel_button.w > 0 && in_rect(s.cancel_button, x, y):
+		sign_in_cancel(app)
 	case:
+		for rect, i in s.switch_buttons {
+			if rect.w > 0 && in_rect(rect, x, y) {
+				account_switch(app, i)
+				return true
+			}
+		}
+		for rect, i in s.remove_buttons {
+			if rect.w > 0 && in_rect(rect, x, y) {
+				account_remove(app, i)
+				return true
+			}
+		}
 		return false
 	}
 	return true

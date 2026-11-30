@@ -20,6 +20,9 @@ Whispers :: struct {
 	// The whispers already shown, by ID (owned keys), so one stays unread on
 	// Twitch without showing again.
 	seen:    map[string]struct{},
+	// Those that came during streamer mode, noted (but not shown) once each:
+	// still unread on Twitch, they show once it's off.
+	held:    map[string]struct{},
 	next_at: int,
 	pending: bool,
 }
@@ -29,6 +32,10 @@ whispers_destroy :: proc(w: ^Whispers) {
 		delete(id)
 	}
 	delete(w.seen)
+	for id in w.held {
+		delete(id)
+	}
+	delete(w.held)
 }
 
 // Checks for whispers when it's time, while watching. Returns ms until it's next
@@ -162,6 +169,15 @@ finish_whispers_job :: proc(app: ^App, p: ^Whispers_Job) {
 	ws.pending = false
 	for w in p.whispers {
 		if w.id in ws.seen {
+			continue
+		}
+		if streamer_active(app) {
+			if w.id not_in ws.held {
+				ws.held[strings.clone(w.id)] = {}
+				if app.screen == .Watch {
+					pane_notice(app, app.watch.panes[app.watch.focus], "A whisper came; it shows here once streamer mode is off.")
+				}
+			}
 			continue
 		}
 		ws.seen[strings.clone(w.id)] = {}

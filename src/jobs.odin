@@ -40,10 +40,13 @@ Job_Payload :: union {
 	Notify_Job,
 	History_Job,
 	Mod_Job,
+	Link_Preview_Job,
+	Streamer_Job,
+	Chat_Log_Job,
 	Qualities_Job,
 	Update_Check_Job,
 	Update_Download_Job,
-	Raid_Subscribe_Job,
+	Eventsub_Subscribe_Job,
 	Card_Follows_Job,
 	Category_Follow_Job,
 	Ping_Job,
@@ -54,8 +57,11 @@ Job_Payload :: union {
 	Drops_Job,
 	Room_Name_Job,
 	Chat_Banner_Job,
+	Prediction_Bet_Job,
+	Poll_Vote_Job,
 	Whispers_Job,
 	Whisper_Send_Job,
+	Rewards_Job,
 }
 
 Jobs :: struct {
@@ -186,21 +192,25 @@ destroy_job :: proc(job: ^Job) {
 		destroy_vod_extras_job(&p)
 	case Emoji_Job:
 		destroy_emoji_job(&p)
-	case Cache_Prune_Job:
+	case Cache_Prune_Job, Streamer_Job:
 	case Notify_Job:
 		destroy_notify_job(&p)
 	case History_Job:
 		destroy_history_job(&p)
 	case Mod_Job:
 		destroy_mod_job(&p)
+	case Link_Preview_Job:
+		destroy_link_preview_job(&p)
+	case Chat_Log_Job:
+		destroy_chat_log_job(&p)
 	case Qualities_Job:
 		destroy_qualities_job(&p)
 	case Update_Check_Job:
 		destroy_update_check_job(&p)
 	case Update_Download_Job:
 		destroy_update_download_job(&p)
-	case Raid_Subscribe_Job:
-		destroy_raid_subscribe_job(&p)
+	case Eventsub_Subscribe_Job:
+		destroy_eventsub_subscribe_job(&p)
 	case Card_Follows_Job:
 		destroy_card_follows_job(&p)
 	case Category_Follow_Job:
@@ -218,8 +228,14 @@ destroy_job :: proc(job: ^Job) {
 		destroy_drops_job(&p)
 	case Room_Name_Job:
 		destroy_room_name_job(&p)
+	case Rewards_Job:
+		destroy_rewards_job(&p)
 	case Chat_Banner_Job:
 		destroy_chat_banner_job(&p)
+	case Prediction_Bet_Job:
+		destroy_prediction_bet_job(&p)
+	case Poll_Vote_Job:
+		destroy_poll_vote_job(&p)
 	case Whispers_Job:
 		destroy_whispers_job(&p)
 	case Whisper_Send_Job:

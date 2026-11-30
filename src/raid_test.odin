@@ -10,7 +10,7 @@ eventsub_messages_parse :: proc(t: ^testing.T) {
 	e, kind := parse_eventsub(welcome)
 	testing.expect_value(t, kind, Eventsub_Kind.Event)
 	testing.expect_value(t, e.session, "AQoQ")
-	destroy_raid_event(e)
+	destroy_eventsub_event(e)
 
 	raid := `{"metadata":{"message_type":"notification"},"payload":{"subscription":{"type":"channel.raid"},` +
 		`"event":{"from_broadcaster_user_login":"moonmoon","from_broadcaster_user_name":"MOONMOON",` +
@@ -21,7 +21,7 @@ eventsub_messages_parse :: proc(t: ^testing.T) {
 	testing.expect_value(t, e.to_name, "LIRIK")
 	testing.expect_value(t, e.from_name, "MOONMOON")
 	testing.expect_value(t, e.session, "")
-	destroy_raid_event(e)
+	destroy_eventsub_event(e)
 
 	_, kind = parse_eventsub(`{"metadata":{"message_type":"session_keepalive"},"payload":{}}`)
 	testing.expect_value(t, kind, Eventsub_Kind.Other)

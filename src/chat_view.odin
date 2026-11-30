@@ -1,6 +1,7 @@
 package app
 
 import "core:fmt"
+import "core:math"
 import "core:slice"
 import "core:strings"
 import "core:unicode/utf8"
@@ -26,6 +27,8 @@ EMOTE_HEIGHT :: 28
 BADGE_HEIGHT :: 18
 // Emoji are sized to sit in a line of text.
 EMOJI_HEIGHT :: 21
+// A GIF in chat (Fragment.gif), no wider than the chat.
+GIF_HEIGHT :: 112
 // How far an emote may stick out above and below its line, as on twitch.tv, so
 // lines with emotes are barely taller than lines of text.
 EMOTE_OVERHANG :: 3
@@ -41,10 +44,16 @@ CHAT_LINK :: Color{0x8c, 0xb4, 0xff, 255}
 // Backgrounds for messages Twitch marks out (Message_Accent).
 @(rodata)
 CHAT_ACCENT_BACKGROUNDS := [Message_Accent]Color {
-	.None  = {},
-	.First = {0x2e, 0x9d, 0x5f, 60},
-	.Cheer = {0x91, 0x47, 0xff, 60},
-	.Paid  = {0xd8, 0x8a, 0x0e, 70},
+	.None                = {},
+	.First               = {0x2e, 0x9d, 0x5f, 60},
+	.Cheer               = {0x91, 0x47, 0xff, 60},
+	.Paid                = {0xd8, 0x8a, 0x0e, 70},
+	.Highlighted         = {0x00, 0xc8, 0xaf, 60},
+	.Reward              = {0x6e, 0x76, 0x90, 45},
+	.Announcement_Blue   = {0x1e, 0x90, 0xff, 65},
+	.Announcement_Green  = {0x00, 0xb0, 0x5a, 65},
+	.Announcement_Orange = {0xff, 0x8c, 0x1a, 65},
+	.Announcement_Purple = {0x91, 0x47, 0xff, 65},
 }
 // How opaque messages removed by a moderator, and ones from before joining, are drawn.
 CHAT_DELETED_ALPHA :: 90
@@ -83,8 +92,25 @@ Assets :: struct {
 // and people whose messages are hidden (lowercase and owned); and how messages
 // are shown.
 Chat_Rules :: struct {
+	// Phrases (chat_highlights.odin): lowercase words, or /regular expressions/.
 	highlights:      [dynamic]string,
 	ignored:         [dynamic]string,
+	// Everyone's messages from these people, or with these badges, highlighted
+	// in each one's colour (chat_highlights.odin).
+	people:          [dynamic]Highlight_Entry,
+	badges:          [dynamic]Highlight_Entry,
+	// Phrases whose messages are hidden, or replaced with other words
+	// (chat_ignores.odin): "phrase", or "phrase -> words".
+	ignored_phrases: [dynamic]string,
+	// The highlights and ignored phrases made ready to match, kept in step with
+	// them.
+	compiled:         [dynamic]Compiled_Phrase,
+	compiled_ignores: [dynamic]Compiled_Phrase,
+	// Names of the user's own for people, shown in place of theirs
+	// (chat_nicknames.odin).
+	nicknames:       [dynamic]Nickname,
+	// The user's own commands, "/name -> text" (chat_custom.odin).
+	commands:        [dynamic]string,
 	// The time each was sent, before it.
 	timestamps:      bool,
 	// The streamer's and moderators' messages, marked out.
@@ -103,6 +129,20 @@ Chat_Rules :: struct {
 	still_emotes:    bool,
 	// How many are in the watched channel's chat, above it.
 	chatter_count:   bool,
+	// Mentions and highlight phrases play a sound, and flash Lurker in the
+	// taskbar while it isn't focused (mention_alert.odin).
+	mention_sound:   bool,
+	mention_flash:   bool,
+	// Not showing the pinned message, the prediction or the poll above the
+	// watched channel's chat (chat_banner.odin).
+	pinned_off:      bool,
+	prediction_off:  bool,
+	poll_off:        bool,
+	// No delete, timeout and ban buttons before messages in chats the user
+	// moderates.
+	mod_buttons_off: bool,
+	// A link's page shown when it's hovered (link_preview.odin).
+	link_previews:   bool,
 }
 
 // Chat bots common enough to hide by name (Chat_Rules.hide_bots), lowercase.
@@ -192,6 +232,21 @@ chat_rules_destroy :: proc(r: ^Chat_Rules) {
 		delete(s)
 	}
 	delete(r.ignored)
+	highlight_entries_destroy(&r.people)
+	highlight_entries_destroy(&r.badges)
+	for s in r.ignored_phrases {
+		delete(s)
+	}
+	delete(r.ignored_phrases)
+	for s in r.commands {
+		delete(s)
+	}
+	delete(r.commands)
+	compiled_phrases_destroy(&r.compiled)
+	delete(r.compiled)
+	compiled_phrases_destroy(&r.compiled_ignores)
+	delete(r.compiled_ignores)
+	nicknames_destroy(&r.nicknames)
 }
 
 // The scrolling list of chat messages. `scroll` is how far the view is above the
@@ -202,6 +257,8 @@ Chat_View :: struct {
 	emotes:     ^Emotes,
 	// The user's highlights and ignores (owned by the app), or nil.
 	rules:      ^Chat_Rules,
+	// The channel's reward names (owned by the pane), or nil.
+	rewards:    ^Rewards,
 	scroll:     f32,
 	// Set while drawing: the furthest the view can scroll, where the "more
 	// messages below" bar is (zero size when hidden), and where names are.
@@ -214,8 +271,40 @@ Chat_View :: struct {
 	message_hits: [dynamic]Message_Hit,
 	link_hits:    [dynamic]Link_Hit,
 	reply_hits:   [dynamic]Rect,
+	// Delete, timeout and ban buttons before each message, set by the pane each
+	// frame for chats the user moderates; where they're drawn.
+	mod_buttons:  bool,
+	mod_hits:     [dynamic]Mod_Hit,
 	// How many messages matched the filter.
 	matches:    int,
+	// Set while drawing: where the messages show. The top one can be partly
+	// under what's above (the header, the pinned message): its hidden part isn't
+	// clickable.
+	visible:    Rect,
+	// Text selected by dragging (chat_copy.odin).
+	selection:  Chat_Selection,
+}
+
+// The buttons moderators see before each message, and before one AutoMod is
+// holding.
+Mod_Button :: enum {
+	Delete,
+	Timeout,
+	Ban,
+	Allow,
+	Deny,
+}
+
+@(rodata)
+MOD_BUTTONS := [?]Mod_Button{.Delete, .Timeout, .Ban}
+@(rodata)
+HELD_BUTTONS := [?]Mod_Button{.Allow, .Deny}
+
+Mod_Hit :: struct {
+	rect:   Rect,
+	// An index into `messages`.
+	index:  int,
+	button: Mod_Button,
 }
 
 Name_Hit :: struct {
@@ -230,8 +319,10 @@ Image_Hit :: struct {
 }
 
 Message_Hit :: struct {
-	rect:  Rect,
-	index: int,
+	rect:   Rect,
+	index:  int,
+	// Where its layout's (0, 0) was drawn.
+	origin: [2]f32,
 }
 
 Link_Hit :: struct {
@@ -250,42 +341,59 @@ chat_view_destroy :: proc(v: ^Chat_View) {
 	delete(v.message_hits)
 	delete(v.link_hits)
 	delete(v.reply_hits)
+	delete(v.mod_hits)
 }
 
 // Adds messages that have just arrived, taking ownership. Moderation messages fade
 // what they remove; messages mentioning `self_login`, or a highlight phrase, are
-// highlighted, and ignored people's are dropped. When the view
+// highlighted, and ignored people's are dropped, as are messages with an
+// ignored phrase; others have replaced phrases' words put in. When the view
 // is scrolled up, it moves by the new messages' height so the messages being read
-// stay put. Returns how many of them mention `self_login`.
-chat_view_add :: proc(v: ^Chat_View, a: ^Assets, scale, width: f32, new_messages: []Chat_Message, self_login := "") -> (mentions_added: int) {
-	for m in new_messages {
+// stay put. Returns how many of them mention `self_login` (or have a highlight
+// phrase), and how many of those were said just now rather than before the chat
+// joined, to alert about.
+chat_view_add :: proc(v: ^Chat_View, a: ^Assets, scale, width: f32, new_messages: []Chat_Message, self_login := "") -> (mentions_added, alerts: int) {
+	for &m in new_messages {
 		if v.rules != nil && m.kind != .System && slice.contains(v.rules.ignored[:], m.login) {
 			destroy_chat_message(m)
 			continue
 		}
 		if m.clear != .None {
-			apply_clear(v, m)
-			// A deleted message leaves no line of its own.
-			if len(m.fragments) == 0 {
+			marked := apply_clear(v, m)
+			// A deleted message leaves no line of its own; nor does AutoMod's
+			// notice, once it's marked the user's message.
+			if len(m.fragments) == 0 || marked && (m.clear == .Held || m.clear == .Blocked) {
 				destroy_chat_message(m)
 				continue
 			}
 		}
+		mine := self_login != "" && m.login == self_login
+		if !mine && m.clear == .None && ignored_by_phrase(&m, v.rules) {
+			destroy_chat_message(m)
+			continue
+		}
 		append(&v.messages, m)
 		added := &v.messages[len(v.messages) - 1]
 		number_line(v, len(v.messages) - 1)
+		if !mine {
+			apply_replacements(added, v.rules)
+		}
 		// Our own messages are the only ones without an ID.
-		own := added.id == "" && added.kind != .System && self_login != "" && added.login == self_login
+		own := added.id == "" && added.kind != .System && mine
 		apply_third_party_emotes(added, v.emotes, &a.emotes, &a.user_emotes if own else nil)
 		apply_emoji(added, &a.emoji)
-		mine := self_login != "" && added.login == self_login
+		apply_reward_label(v.rewards, added)
 		added.own = mine && added.kind != .System
 		added.mention = mentions(added, self_login) || (!mine && highlighted(added, v.rules))
 		if added.mention {
 			mentions_added += 1
+			if !added.historical {
+				alerts += 1
+			}
 		}
 		if v.scroll > 0 {
-			v.scroll += message_layout(a, v.emotes, added, scale, width).height + CHAT_MESSAGE_GAP * scale
+			strip := mod_strip_width(a, scale) if shows_mod_buttons(v, added) else 0
+			v.scroll += message_layout(a, v.emotes, added, scale, width - strip).height + CHAT_MESSAGE_GAP * scale
 		}
 	}
 	trim_messages(v)
@@ -314,11 +422,12 @@ chat_view_prepend :: proc(v: ^Chat_View, a: ^Assets, scale, width: f32, older: [
 	defer delete(newer)
 	v.messages = make([dynamic]Chat_Message, 0, len(keep) + len(newer))
 	// Measured from the newest message, so older ones don't move the view.
-	scroll := v.scroll
-	v.scroll = 0
+	scroll, selection := v.scroll, v.selection
+	v.scroll, v.selection = 0, {}
 	chat_view_add(v, a, scale, width, keep[:], self_login)
-	v.scroll = scroll
+	v.scroll, v.selection = scroll, selection
 	append(&v.messages, ..newer[:])
+	chat_selection_shift(v, len(v.messages) - len(newer))
 	// Numbered again from the oldest, now there are older ones.
 	for i in 0 ..< len(v.messages) {
 		number_line(v, i)
@@ -369,49 +478,40 @@ chat_view_remove_user :: proc(v: ^Chat_View, login: string) {
 		kept += 1
 	}
 	resize(&v.messages, kept)
-}
-
-// Whether the message's text has one of the user's highlight phrases, as whole
-// words, ignoring case.
-highlighted :: proc(m: ^Chat_Message, rules: ^Chat_Rules) -> bool {
-	if rules == nil || len(rules.highlights) == 0 || m.kind == .System {
-		return false
-	}
-	text := strings.to_lower(message_plain_text(m), context.temp_allocator)
-	for phrase in rules.highlights {
-		if contains_words(text, phrase) {
-			return true
-		}
-	}
-	return false
+	v.selection = {}
 }
 
 // Whether `phrase` is in `text` with no letter or digit right before or after it.
 contains_words :: proc(text, phrase: string) -> bool {
+	return find_words(text, phrase) >= 0
+}
+
+// Where `phrase` is in `text`, from `from` on, with no letter or digit right
+// before or after it; -1 if it isn't.
+find_words :: proc(text, phrase: string, from := 0) -> int {
 	if phrase == "" {
-		return false
+		return -1
 	}
 	word_byte :: proc(c: u8) -> bool {
 		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c >= 0x80
 	}
-	for start := 0; start < len(text); {
+	for start := from; start < len(text); {
 		i := strings.index(text[start:], phrase)
 		if i < 0 {
-			return false
+			return -1
 		}
 		i += start
 		end := i + len(phrase)
 		if (i == 0 || !word_byte(text[i - 1]) || !word_byte(phrase[0])) && (end == len(text) || !word_byte(text[end]) || !word_byte(phrase[len(phrase) - 1])) {
-			return true
+			return i
 		}
 		start = i + 1
 	}
-	return false
+	return -1
 }
 
 // Keeps the newest CHAT_MAX_MESSAGES, dropping the oldest once there are
 // CHAT_TRIM_BATCH more.
-@(private = "file")
 trim_messages :: proc(v: ^Chat_View) {
 	if len(v.messages) < CHAT_MAX_MESSAGES + CHAT_TRIM_BATCH {
 		return
@@ -421,6 +521,7 @@ trim_messages :: proc(v: ^Chat_View) {
 			destroy_chat_message(m)
 		}
 		remove_range(&v.messages, 0, over)
+		chat_selection_shift(v, -over)
 	}
 }
 
@@ -435,38 +536,214 @@ chat_view_clear :: proc(v: ^Chat_View) {
 	clear(&v.message_hits)
 	clear(&v.link_hits)
 	clear(&v.reply_hits)
+	clear(&v.mod_hits)
 	v.scroll = 0
 	v.max_scroll = 0
+	v.selection = {}
 }
 
-// A parsed chat filter: words the message must contain, and optionally whose it
-// must be ("from:name"). Lowercase, allocated with the temp allocator.
+// What a message can be or have, for filtering the chat by ("is:reply",
+// "has:link").
+Search_Flag :: enum {
+	Link,
+	Emote,
+	Mention,
+	Reply,
+	First,
+	Cheer,
+	Reward,
+	Announcement,
+	Mine,
+	Deleted,
+}
+
+// The filters typed in Ctrl+F's box, and what each one asks for: a flag, or a
+// badge set for the "is:" shorthands.
+@(rodata)
+SEARCH_FILTERS := [?]struct {
+	name:  string,
+	flag:  Search_Flag,
+	badge: string,
+} {
+	{"has:link", .Link, ""},
+	{"has:emote", .Emote, ""},
+	{"is:mention", .Mention, ""},
+	{"is:reply", .Reply, ""},
+	{"is:first", .First, ""},
+	{"is:cheer", .Cheer, ""},
+	{"is:reward", .Reward, ""},
+	{"is:announcement", .Announcement, ""},
+	{"is:mine", .Mine, ""},
+	{"is:deleted", .Deleted, ""},
+	{"is:sub", {}, "subscriber"},
+	{"is:mod", {}, "moderator"},
+	{"is:vip", {}, "vip"},
+	{"is:streamer", {}, "broadcaster"},
+}
+
+// A parsed chat filter: words the message must contain; whose it must be
+// ("from:name", any of them) or mustn't be ("-from:name"); flags and badges it
+// must have, and ones it mustn't ("-is:reply", "-badge:sub"). Lowercase,
+// allocated with the temp allocator.
 Chat_Filter :: struct {
-	words: []string,
-	from:  string,
+	words:      []string,
+	from:       []string,
+	not_from:   []string,
+	flags:      bit_set[Search_Flag],
+	not_flags:  bit_set[Search_Flag],
+	badges:     []string,
+	not_badges: []string,
 }
 
 parse_filter :: proc(filter: string) -> (f: Chat_Filter) {
 	words := make([dynamic]string, context.temp_allocator)
+	from := make([dynamic]string, context.temp_allocator)
+	not_from := make([dynamic]string, context.temp_allocator)
+	badges := make([dynamic]string, context.temp_allocator)
+	not_badges := make([dynamic]string, context.temp_allocator)
 	rest := strings.to_lower(filter, context.temp_allocator)
-	for word in strings.fields_iterator(&rest) {
-		if strings.has_prefix(word, "from:") {
-			f.from = strings.trim_left(word[len("from:"):], "@")
-		} else {
-			append(&words, word)
+	words_loop: for word in strings.fields_iterator(&rest) {
+		// Only filters are negated: "-_-" is still a word to look for.
+		term, negated := word, false
+		if strings.has_prefix(word, "-") && strings.contains_rune(word, ':') {
+			term, negated = word[1:], true
 		}
+		switch {
+		case strings.has_prefix(term, "from:"):
+			name := strings.trim_left(term[len("from:"):], "@")
+			if name != "" {
+				append(&not_from if negated else &from, name)
+			}
+			continue
+		case strings.has_prefix(term, "badge:"):
+			if set := badge_set_name(term[len("badge:"):]); set != "" {
+				append(&not_badges if negated else &badges, set)
+			}
+			continue
+		}
+		for s in SEARCH_FILTERS {
+			if term != s.name {
+				continue
+			}
+			switch {
+			case s.badge != "":
+				append(&not_badges if negated else &badges, s.badge)
+			case negated:
+				f.not_flags += {s.flag}
+			case:
+				f.flags += {s.flag}
+			}
+			continue words_loop
+		}
+		append(&words, word)
 	}
 	f.words = words[:]
+	f.from = from[:]
+	f.not_from = not_from[:]
+	f.badges = badges[:]
+	f.not_badges = not_badges[:]
 	return
 }
 
-// Whether the message is from `from` (by login prefix, or display name) and
-// contains every word, in its text or the sender's name, ignoring case.
-message_matches :: proc(m: ^Chat_Message, f: Chat_Filter) -> bool {
+// The flags `m` has, for filtering by them.
+@(private = "file")
+message_flags :: proc(m: ^Chat_Message) -> (flags: bit_set[Search_Flag]) {
+	for frag in m.fragments {
+		switch {
+		case frag.kind == .Emote && !frag.emoji:
+			flags += {.Emote}
+		case frag.kind == .Text && .Link not_in flags:
+			rest := frag.text
+			for word in strings.fields_iterator(&rest) {
+				if _, _, ok := chat_link(word); ok {
+					flags += {.Link}
+					break
+				}
+			}
+		}
+	}
+	if m.mention {
+		flags += {.Mention}
+	}
+	if m.reply_parent != "" || m.reply != "" {
+		flags += {.Reply}
+	}
+	#partial switch m.accent {
+	case .First:
+		flags += {.First}
+	case .Cheer:
+		flags += {.Cheer}
+	case .Reward, .Highlighted:
+		flags += {.Reward}
+	case .Announcement_Blue, .Announcement_Green, .Announcement_Orange, .Announcement_Purple:
+		flags += {.Announcement}
+	}
+	if m.own {
+		flags += {.Mine}
+	}
+	if m.deleted {
+		flags += {.Deleted}
+	}
+	return
+}
+
+// Whether the message carries a badge from set `set` ("subscriber").
+@(private = "file")
+has_badge_set :: proc(m: ^Chat_Message, set: string) -> bool {
+	for badge in m.badges {
+		name, _, _ := strings.partition(badge, "/")
+		if name == set {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether the message passes every part of the filter: from one of the `from`
+// people (by login prefix, display name or nickname) and none of `not_from`;
+// with the flags and badges asked for, and none of those ruled out; and
+// containing every word, in its text or the sender's name, ignoring case.
+// System messages only match words.
+message_matches :: proc(m: ^Chat_Message, f: Chat_Filter, rules: ^Chat_Rules = nil) -> bool {
 	name := strings.to_lower(m.name, context.temp_allocator)
-	if f.from != "" {
-		if m.kind == .System || (!strings.has_prefix(m.login, f.from) && !strings.has_prefix(name, f.from)) {
+	nickname := strings.to_lower(shown_name(m, rules), context.temp_allocator)
+	filtered := len(f.from) > 0 || len(f.not_from) > 0 || len(f.badges) > 0 || len(f.not_badges) > 0 || f.flags != {} || f.not_flags != {}
+	if filtered {
+		if m.kind == .System {
 			return false
+		}
+		from_them :: proc(m: ^Chat_Message, name, nickname, who: string) -> bool {
+			return strings.has_prefix(m.login, who) || strings.has_prefix(name, who) || strings.has_prefix(nickname, who)
+		}
+		if len(f.from) > 0 {
+			found := false
+			for who in f.from {
+				found ||= from_them(m, name, nickname, who)
+			}
+			if !found {
+				return false
+			}
+		}
+		for who in f.not_from {
+			if from_them(m, name, nickname, who) {
+				return false
+			}
+		}
+		for set in f.badges {
+			if !has_badge_set(m, set) {
+				return false
+			}
+		}
+		for set in f.not_badges {
+			if has_badge_set(m, set) {
+				return false
+			}
+		}
+		if f.flags != {} || f.not_flags != {} {
+			have := message_flags(m)
+			if !(f.flags <= have) || have & f.not_flags != {} {
+				return false
+			}
 		}
 	}
 	if len(f.words) == 0 {
@@ -474,18 +751,33 @@ message_matches :: proc(m: ^Chat_Message, f: Chat_Filter) -> bool {
 	}
 	text := strings.to_lower(message_plain_text(m), context.temp_allocator)
 	for word in f.words {
-		if !strings.contains(text, word) && !strings.contains(name, word) {
+		if !strings.contains(text, word) && !strings.contains(name, word) && !strings.contains(nickname, word) {
 			return false
 		}
 	}
 	return true
 }
 
+// Applies a moderation message to those before it. For AutoMod's notices, marks
+// the user's latest message held or blocked: false if there's none to mark.
 @(private = "file")
-apply_clear :: proc(v: ^Chat_View, m: Chat_Message) {
+apply_clear :: proc(v: ^Chat_View, m: Chat_Message) -> (marked: bool) {
+	if m.clear == .Held || m.clear == .Blocked {
+		#reverse for &old in v.messages {
+			if old.own && old.held == .None {
+				if m.clear == .Held {
+					held_relabel(&old, .Held, "AutoMod is holding this for moderators to allow or deny")
+				} else {
+					held_relabel(&old, .Blocked, "Not sent: AutoMod blocked it")
+					old.deleted = true
+				}
+				return true
+			}
+		}
+		return false
+	}
 	for &old in v.messages {
-		switch m.clear {
-		case .None:
+		#partial switch m.clear {
 		case .Message:
 			old.deleted ||= old.id == m.clear_target
 		case .User:
@@ -494,6 +786,17 @@ apply_clear :: proc(v: ^Chat_View, m: Chat_Message) {
 			old.deleted ||= old.kind != .System
 		}
 	}
+	return true
+}
+
+// Marks what AutoMod did with `m`, in the label above it.
+held_relabel :: proc(m: ^Chat_Message, state: Held_State, label: string) {
+	m.held = state
+	delete(m.label)
+	m.label = strings.clone(label)
+	// Laid out again, with the new label.
+	m.layout.height = 0
+	m.card_layout.height = 0
 }
 
 // Whether the "More messages below" bar covers (x, y), hiding the messages
@@ -502,9 +805,43 @@ chat_view_under_bar :: proc(v: ^Chat_View, x, y: f32) -> bool {
 	return v.more_bar.w > 0 && in_rect(v.more_bar, x, y)
 }
 
+// Whether a click at (x, y) can't be on a message: outside where they show, or on
+// the "more messages below" bar.
+@(private = "file")
+chat_view_misses :: proc(v: ^Chat_View, x, y: f32) -> bool {
+	return v.visible.w > 0 && !in_rect(v.visible, x, y) || chat_view_under_bar(v, x, y)
+}
+
+// The moderation button at (x, y), and the message it's for, if one is drawn there.
+chat_view_mod_at :: proc(v: ^Chat_View, x, y: f32) -> (m: ^Chat_Message, button: Mod_Button, found: bool) {
+	if chat_view_misses(v, x, y) {
+		return nil, {}, false
+	}
+	for hit in v.mod_hits {
+		if in_rect(hit.rect, x, y) && hit.index < len(v.messages) {
+			return &v.messages[hit.index], hit.button, true
+		}
+	}
+	return nil, {}, false
+}
+
+// The link at (x, y) as written, and where that part of it is drawn, if one is.
+chat_view_link_hit_at :: proc(v: ^Chat_View, x, y: f32) -> (link: string, rect: Rect, found: bool) {
+	if chat_view_misses(v, x, y) {
+		return "", {}, false
+	}
+	for hit in v.link_hits {
+		if in_rect(hit.rect, x, y) {
+			_, url, ok := chat_link(hit.link)
+			return url, hit.rect, ok
+		}
+	}
+	return "", {}, false
+}
+
 // The login of the name at (x, y), if a name is drawn there.
 chat_view_name_at :: proc(v: ^Chat_View, x, y: f32) -> (login: string, found: bool) {
-	if chat_view_under_bar(v, x, y) {
+	if chat_view_misses(v, x, y) {
 		return "", false
 	}
 	for hit in v.name_hits {
@@ -517,7 +854,7 @@ chat_view_name_at :: proc(v: ^Chat_View, x, y: f32) -> (login: string, found: bo
 
 // The message at (x, y), if one is drawn there.
 chat_view_message_at :: proc(v: ^Chat_View, x, y: f32) -> (m: ^Chat_Message, found: bool) {
-	if chat_view_under_bar(v, x, y) {
+	if chat_view_misses(v, x, y) {
 		return nil, false
 	}
 	for hit in v.message_hits {
@@ -535,7 +872,7 @@ chat_view_scroll :: proc(v: ^Chat_View, wheel_y, scale: f32) {
 // The address of the link at (x, y), if one is drawn there. Allocated with the
 // temp allocator.
 chat_view_link_at :: proc(v: ^Chat_View, x, y: f32) -> (url: string, found: bool) {
-	if chat_view_under_bar(v, x, y) {
+	if chat_view_misses(v, x, y) {
 		return "", false
 	}
 	for hit in v.link_hits {
@@ -549,7 +886,7 @@ chat_view_link_at :: proc(v: ^Chat_View, x, y: f32) -> (url: string, found: bool
 
 // Whether (x, y) is on a reply's "Replying to" line.
 chat_view_reply_at :: proc(v: ^Chat_View, x, y: f32) -> bool {
-	if chat_view_under_bar(v, x, y) {
+	if chat_view_misses(v, x, y) {
 		return false
 	}
 	for rect in v.reply_hits {
@@ -583,6 +920,8 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 	clear(&v.message_hits)
 	clear(&v.link_hits)
 	clear(&v.reply_hits)
+	clear(&v.mod_hits)
+	v.visible = rect
 	clip_begin(r, rect)
 	// Messages are laid out from the newest upwards; `bottom` is the next one's
 	// bottom edge.
@@ -597,12 +936,13 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 			continue
 		}
 		if filter != "" {
-			if !message_matches(m, query) {
+			if !message_matches(m, query, v.rules) {
 				continue
 			}
 			v.matches += 1
 		}
-		layout := message_layout(a, v.emotes, m, scale, content_w)
+		strip := mod_strip_width(a, scale) if shows_mod_buttons(v, m) else 0
+		layout := message_layout(a, v.emotes, m, scale, content_w - strip)
 		top := bottom - layout.height
 		if top < rect.y + rect.h {
 			line := Rect{rect.x, top - gap / 2, rect.w, layout.height + gap}
@@ -614,9 +954,12 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 				}
 			}
 			staff, is_staff := staff_background(m)
+			chosen, is_chosen := custom_highlight(m, v.rules)
 			switch {
 			case m.mention:
 				draw_rect(r, line, CHAT_MENTION_BACKGROUND)
+			case is_chosen:
+				draw_rect(r, line, chosen)
 			case m.accent != .None:
 				draw_rect(r, line, CHAT_ACCENT_BACKGROUNDS[m.accent])
 			case v.rules != nil && v.rules.highlight_own && m.own:
@@ -627,8 +970,11 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 			if v.rules != nil && v.rules.separators {
 				draw_rect(r, {line.x, line.y, line.w, max(1, scale)}, CHAT_SEPARATOR)
 			}
-			draw_message(a, v, m, layout, rect.x + pad, top)
-			append(&v.message_hits, Message_Hit{{rect.x, top - gap / 2, rect.w, layout.height + gap}, i})
+			if strip > 0 {
+				draw_mod_buttons(a, v, m, i, rect.x + pad, top, scale)
+			}
+			draw_message(a, v, m, layout, rect.x + pad + strip, top, i)
+			append(&v.message_hits, Message_Hit{{rect.x, top - gap / 2, rect.w, layout.height + gap}, i, {rect.x + pad + strip, top}})
 		}
 		total += layout.height + gap
 		bottom = top - gap
@@ -663,12 +1009,16 @@ draw_chat_view :: proc(a: ^Assets, v: ^Chat_View, rect: Rect, scale: f32, filter
 }
 
 // Draws a laid-out message with its top left at (x, y), noting in `v` where its
-// name, badges, emotes and links are.
-draw_message :: proc(a: ^Assets, v: ^Chat_View, m: ^Chat_Message, layout: ^Message_Layout, x, y: f32) {
+// name, badges, emotes and links are. With its `index` in `v.messages`, what's
+// selected of it is highlighted.
+draw_message :: proc(a: ^Assets, v: ^Chat_View, m: ^Chat_Message, layout: ^Message_Layout, x, y: f32, index := -1) {
 	size := CHAT_FONT_SIZE * layout.scale
-	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical else 255
-	for item in layout.items {
+	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical || m.own && m.held == .Held else 255
+	for item, j in layout.items {
 		rect := Rect{x + item.rect.x, y + item.rect.y, item.rect.w, item.rect.h}
+		if index >= 0 {
+			draw_selection(a, v, layout, index, j, rect)
+		}
 		if item.is_name {
 			append(&v.name_hits, Name_Hit{rect, m.login})
 		}
@@ -739,6 +1089,8 @@ Item_Hint :: enum {
 	Badge,
 	Emote,
 	Room,
+	// A GIF (`text` is its title in brackets).
+	Gif,
 }
 
 // A message laid out for one width, scale and text size. Images that finish loading can change
@@ -873,15 +1225,16 @@ message_layout_into :: proc(a: ^Assets, channel: ^Emotes, m: ^Chat_Message, l: ^
 	}
 
 	text_color := CHAT_TEXT
+	name := shown_name(m, a.rules)
 	switch m.kind {
 	case .Chat:
 		b.in_name = m.login != ""
-		put_words(&b, .Bold, m.color, m.name)
+		put_words(&b, .Bold, m.color, name)
 		b.in_name = false
 		put_text(&b, .Bold, m.color, ":")
 	case .Action:
 		b.in_name = m.login != ""
-		put_words(&b, .Bold, m.color, m.name)
+		put_words(&b, .Bold, m.color, name)
 		b.in_name = false
 		text_color = m.color
 	case .System:
@@ -895,6 +1248,22 @@ message_layout_into :: proc(a: ^Assets, channel: ^Emotes, m: ^Chat_Message, l: ^
 			put_words(&b, .Regular, text_color, f.text, f.attached)
 			b.links = false
 		case .Emote:
+			if f.gif {
+				// From GIPHY, scaled down to its size here when it's decoded.
+				image := image_get(&a.images, &a.jobs, f.url_1x, pixel_scale, public_only = true, max_height = int(GIF_HEIGHT * pixel_scale * a.renderer.text_scale))
+				if image.state == .Failed {
+					put_words(&b, .Regular, text_color, f.text, f.attached)
+					continue
+				}
+				space(&b, .Regular)
+				size := image_size(&b, image, GIF_HEIGHT)
+				if size.x > width {
+					size *= width / size.x
+				}
+				place(&b, {kind = .Image, image = image}, size.x, size.y, 0)
+				hint_last(&b, {hint = .Gif, text = f.text})
+				continue
+			}
 			image := image_get(&a.images, &a.jobs, f.url_2x if pixel_scale > 1 && f.url_2x != "" else f.url_1x, pixel_scale)
 			switch {
 			case image.state == .Failed:
@@ -907,6 +1276,8 @@ message_layout_into :: proc(a: ^Assets, channel: ^Emotes, m: ^Chat_Message, l: ^
 					space(&b, .Regular)
 				}
 				put_image(&b, image, EMOJI_HEIGHT, 0)
+				// For copying: the emoji itself.
+				b.l.items[len(b.l.items) - 1].text = f.text
 			case:
 				space(&b, .Regular)
 				put_image(&b, image, EMOTE_HEIGHT, EMOTE_OVERHANG)
@@ -917,6 +1288,32 @@ message_layout_into :: proc(a: ^Assets, channel: ^Emotes, m: ^Chat_Message, l: ^
 	end_line(&b)
 	l.height = b.line_y
 	return l
+}
+
+// How tall the first `n` lines of a laid-out message are (all of it, with no more
+// than that), and how many lines it has. end_line centres each line's items on
+// it, and the lines touch, so each one's bottom is as far below its centre as
+// its top is above.
+message_lines_height :: proc(l: ^Message_Layout, n: int) -> (height: f32, lines: int) {
+	top, centre: f32
+	for item in l.items {
+		c := item.rect.y + item.rect.h / 2
+		if lines > 0 && c < centre + 0.5 {
+			continue
+		}
+		if lines > 0 {
+			top = 2 * centre - top
+		}
+		lines += 1
+		centre = c
+		if lines == n {
+			height = 2 * c - top
+		}
+	}
+	if lines <= n {
+		height = l.height
+	}
+	return
 }
 
 @(private = "file")
@@ -1110,6 +1507,10 @@ draw_chat_tooltip :: proc(a: ^Assets, v: ^Chat_View, view_rect, bounds: Rect, x,
 	case .Room:
 		title, detail = item.text, "Shared Chat"
 		height = TOOLTIP_BADGE_HEIGHT
+	case .Gif:
+		// Shown full size already: just what it is.
+		title, detail = strings.trim_suffix(strings.trim_prefix(item.text, "["), "]"), "GIF via GIPHY"
+		height = 0
 	}
 
 	r := &a.renderer
@@ -1143,5 +1544,95 @@ draw_chat_tooltip :: proc(a: ^Assets, v: ^Chat_View, view_rect, bounds: Rect, x,
 	draw_text(r, .Bold, size, box.x + (box.w - text_width(r, .Bold, size, title)) / 2, ty, title, CHAT_TEXT)
 	if detail != "" {
 		draw_text(r, .Regular, size, box.x + (box.w - text_width(r, .Regular, size, detail)) / 2, ty + lh, detail, CHAT_SYSTEM_TEXT)
+	}
+}
+
+// Whether `m` has moderation buttons before it: someone else's chat message, in
+// a chat the user moderates (Chat_View.mod_buttons).
+shows_mod_buttons :: proc(v: ^Chat_View, m: ^Chat_Message) -> bool {
+	return v.mod_buttons && m.kind != .System && m.login != "" && !m.own
+}
+
+// How much room the moderation buttons take before a message, gap after
+// included: three squares a line high.
+mod_strip_width :: proc(a: ^Assets, scale: f32) -> f32 {
+	size := line_height(&a.renderer, .Regular, CHAT_FONT_SIZE * scale)
+	return 3 * size + 3 * CHAT_MOD_BUTTON_GAP * scale
+}
+
+CHAT_MOD_BUTTON_GAP :: 3
+CHAT_MOD_BUTTON :: Color{0xad, 0xad, 0xb8, 255}
+CHAT_MOD_BAN :: Color{0xeb, 0x5a, 0x5a, 255}
+CHAT_MOD_ALLOW :: Color{0x4c, 0xc0, 0x6e, 255}
+
+// The delete, timeout and ban buttons before message `index`, on its first
+// line from (x, y), or allow and deny for one AutoMod is holding (none once
+// that's settled). A message that's gone, or can't be named to Twitch, has no
+// delete button; the others stay in their places.
+@(private = "file")
+draw_mod_buttons :: proc(a: ^Assets, v: ^Chat_View, m: ^Chat_Message, index: int, x, y, scale: f32) {
+	r := &a.renderer
+	size := line_height(r, .Regular, CHAT_FONT_SIZE * scale)
+	alpha: u8 = CHAT_DELETED_ALPHA if m.deleted else CHAT_HISTORICAL_ALPHA if m.historical else 255
+	buttons := MOD_BUTTONS[:]
+	switch m.held {
+	case .None:
+	case .Held:
+		buttons = HELD_BUTTONS[:]
+	case .Allowed, .Denied, .Expired, .Blocked:
+		return
+	}
+	for button, i in buttons {
+		rect := Rect{x + f32(i) * (size + CHAT_MOD_BUTTON_GAP * scale), y, size, size}
+		if button == .Delete && (m.deleted || m.id == "") {
+			continue
+		}
+		color := CHAT_MOD_BAN if button == .Ban || button == .Deny else CHAT_MOD_ALLOW if button == .Allow else CHAT_MOD_BUTTON
+		color.a = alpha
+		draw_mod_icon(r, button, rect, scale, color)
+		append(&v.mod_hits, Mod_Hit{rect, index, button})
+	}
+}
+
+// A bin, a clock, a no-entry sign, a tick or a cross in `rect`, drawn in lines.
+@(private = "file")
+draw_mod_icon :: proc(r: ^Renderer, button: Mod_Button, rect: Rect, scale: f32, color: Color) {
+	w := max(1, 1.5 * scale)
+	cx, cy := rect.x + rect.w / 2, rect.y + rect.h / 2
+	radius := rect.h * 0.34
+	circle :: proc(r: ^Renderer, cx, cy, radius, w: f32, color: Color) {
+		SEGMENTS :: 20
+		for i in 0 ..< SEGMENTS {
+			a0 := f32(i) / SEGMENTS * 2 * math.PI
+			a1 := f32(i + 1) / SEGMENTS * 2 * math.PI
+			draw_line(r, cx + radius * math.cos(a0), cy + radius * math.sin(a0), cx + radius * math.cos(a1), cy + radius * math.sin(a1), w, color)
+		}
+	}
+	switch button {
+	case .Delete:
+		top := cy - radius
+		bottom := cy + radius
+		half := radius * 0.75
+		// The lid, its handle, and the bin narrowing towards its foot.
+		draw_line(r, cx - radius, top + w, cx + radius, top + w, w, color)
+		draw_line(r, cx - half / 2, top, cx + half / 2, top, w, color)
+		draw_line(r, cx - half, top + 2 * w, cx - half * 0.8, bottom, w, color)
+		draw_line(r, cx + half, top + 2 * w, cx + half * 0.8, bottom, w, color)
+		draw_line(r, cx - half * 0.8, bottom, cx + half * 0.8, bottom, w, color)
+	case .Timeout:
+		circle(r, cx, cy, radius, w, color)
+		draw_line(r, cx, cy, cx, cy - radius * 0.65, w, color)
+		draw_line(r, cx, cy, cx + radius * 0.5, cy, w, color)
+	case .Ban:
+		circle(r, cx, cy, radius, w, color)
+		d := radius * 0.7071
+		draw_line(r, cx - d, cy - d, cx + d, cy + d, w, color)
+	case .Allow:
+		draw_line(r, cx - radius, cy, cx - radius * 0.3, cy + radius * 0.7, w * 1.3, color)
+		draw_line(r, cx - radius * 0.3, cy + radius * 0.7, cx + radius, cy - radius * 0.7, w * 1.3, color)
+	case .Deny:
+		d := radius * 0.8
+		draw_line(r, cx - d, cy - d, cx + d, cy + d, w * 1.3, color)
+		draw_line(r, cx - d, cy + d, cx + d, cy - d, w * 1.3, color)
 	}
 }
