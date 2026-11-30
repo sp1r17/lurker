@@ -38,6 +38,7 @@ Setting_Switch :: enum {
 	Notify_Changes,
 	Auto_Quality,
 	Catch_Up,
+	Smooth_Motion,
 	Claim_Bonus,
 	Claim_Drops,
 }
@@ -424,6 +425,8 @@ setting_on :: proc(app: ^App, s: Setting_Switch) -> bool {
 		return !l.auto_quality_off
 	case .Catch_Up:
 		return !l.catch_up_off
+	case .Smooth_Motion:
+		return l.smooth_motion
 	case .Claim_Bonus:
 		return !l.bonus_off
 	case .Claim_Drops:
@@ -691,6 +694,9 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 	case .Catch_Up:
 		app.layout.catch_up_off = !app.layout.catch_up_off
 		layout_save(&app.layout)
+	case .Smooth_Motion:
+		app.layout.smooth_motion = !app.layout.smooth_motion
+		layout_save(&app.layout)
 	case .Notify_Changes:
 		app.layout.notify_changes = !app.layout.notify_changes
 		layout_save(&app.layout)
@@ -861,6 +867,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Notify_Changes  = "Also when a live channel changes its title or category",
 		.Auto_Quality    = "Lower the quality when the stream keeps buffering",
 		.Catch_Up        = "Catch up after the stream stalls",
+		.Smooth_Motion   = "Smooth motion on high refresh rate screens",
 		.Claim_Bonus     = "Claim channel point bonuses automatically",
 		.Claim_Drops     = "Claim finished drops automatically",
 	}
@@ -912,6 +919,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Notify_Changes  = "A notification too when a followed channel that's live changes its title or category.",
 		.Auto_Quality    = "When a live stream stalls 3 times in a minute, it plays a step lower until you pick a quality again. The quality you picked stays saved.",
 		.Catch_Up        = "Plays a live stream 5% faster after a stall, until it's as close to live as before. Not after rewinding or pausing.",
+		.Smooth_Motion   = "Matches the video to your screen's refresh rate, blending frames where they don't line up, such as 60 fps at 144 Hz. Uses more of the graphics card. Not with low latency.",
 		.Claim_Bonus     = "Claims the bonus channel points Twitch offers every so often while you watch.",
 		.Claim_Drops     = "Claims drops as soon as you've finished earning them, and says so in chat.",
 	}
@@ -964,7 +972,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	general_switches := []Setting_Switch{.Notifications, .Update_Checks} if NOTIFICATIONS_SUPPORTED else []Setting_Switch{.Update_Checks}
 	all_sections := [?]Section {
 		{title = "General", switches = general_switches, choices = {.Start_View, .Theme, .Accent}, text_size = true},
-		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Catch_Up, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Stream_Previews, .Mini_Player, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
+		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Catch_Up, .Smooth_Motion, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Stream_Previews, .Mini_Player, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
 		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames, .Custom_Commands}},
 		{title = "Shortcuts", shortcuts = true},

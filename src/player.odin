@@ -35,6 +35,8 @@ Player :: struct {
 	// A frame step under way: mpv plays the frame, unpausing for it, and then
 	// pauses again; it counts as paused throughout (player_frame_step).
 	stepping:      bool,
+	// The refresh rate the video is timed to; 0 for not (smooth_motion.odin).
+	smooth_rate:   f64,
 	// For the stream stats (stream_stats.odin).
 	stats:         Player_Stats,
 	// The audio outputs there are to choose from (audio-device-list), as mpv
@@ -227,8 +229,10 @@ player_destroy :: proc(p: ^Player) {
 
 // mpv's built-in low-latency profile, minus single-threaded decoding (which can
 // drop frames at 1080p60) and skipping stream probing (which could miss the audio
-// in what streamlink sends).
-LOW_LATENCY_OPTIONS :: "audio-buffer=0,stream-buffer-size=4k,demuxer-lavf-o-add=fflags=+nobuffer,demuxer-lavf-analyzeduration=0.1,video-sync=audio,interpolation=no,video-latency-hacks=yes"
+// in what streamlink sends); and minus its video-sync and interpolation, which
+// are mpv's defaults, so that only player_set_smooth sets them: mpv would undo
+// a change made meanwhile when the file ends.
+LOW_LATENCY_OPTIONS :: "audio-buffer=0,stream-buffer-size=4k,demuxer-lavf-o-add=fflags=+nobuffer,demuxer-lavf-analyzeduration=0.1,video-latency-hacks=yes"
 
 // The buffers low latency offers (Layout.latency_buffer_ms), in ms: none, or
 // that much video waited for before playing, which then stays in hand to ride
@@ -363,6 +367,26 @@ player_frame_step :: proc(p: ^Player, back: bool) {
 // mpv keeps the speed from one file to the next.
 player_set_speed :: proc(p: ^Player, speed: f64) {
 	player_command(p, {"set", "speed", fmt.ctprintf("%.2f", speed)})
+}
+
+// Times the video to a screen refreshing at `rate` Hz, blending frames where they
+// fall between refreshes; or, with 0, to the sound, as mpv does by default.
+player_set_smooth :: proc(p: ^Player, rate: f64) {
+	if rate == p.smooth_rate {
+		return
+	}
+	p.smooth_rate = rate
+	if rate > 0 {
+		log.infof("smooth motion at %.3f Hz", rate)
+		player_command(p, {"set", "display-fps-override", fmt.ctprintf("%.6f", rate)})
+		player_command(p, {"set", "video-sync", "display-resample"})
+		player_command(p, {"set", "interpolation", "yes"})
+	} else {
+		log.info("smooth motion off")
+		player_command(p, {"set", "interpolation", "no"})
+		player_command(p, {"set", "video-sync", "audio"})
+		player_command(p, {"set", "display-fps-override", "0"})
+	}
 }
 
 // Pauses, or plays on.
