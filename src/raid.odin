@@ -26,7 +26,8 @@ raid_follow :: proc(app: ^App, e: Eventsub_Event) -> bool {
 	from = strings.clone(from, context.temp_allocator)
 	to := e.to_name if e.to_name != "" else e.to_login
 	log.infof("following the raid from %s to %s", log_private(from), log_private(to))
-	watch_start(app, e.to_login)
+	// Still in the mini player, if that's where it was.
+	watch_start_over(app, e.to_login)
 	pane_notice(app, app.watch.panes[0], fmt.tprintf("Followed the raid from %s.", from))
 	return true
 }

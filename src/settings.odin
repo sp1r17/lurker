@@ -32,6 +32,7 @@ Setting_Switch :: enum {
 	Chat_Sync,
 	Next_Clip,
 	Stream_Previews,
+	Mini_Player,
 	Watch_Points,
 	Normalize_Audio,
 	Notify_Changes,
@@ -410,6 +411,8 @@ setting_on :: proc(app: ^App, s: Setting_Switch) -> bool {
 		return !l.next_clip_off
 	case .Stream_Previews:
 		return !l.previews_off
+	case .Mini_Player:
+		return !l.mini_player_off
 	case .Watch_Points:
 		return !l.points_off
 	case .Normalize_Audio:
@@ -670,6 +673,9 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 	case .Stream_Previews:
 		app.layout.previews_off = !app.layout.previews_off
 		layout_save(&app.layout)
+	case .Mini_Player:
+		app.layout.mini_player_off = !app.layout.mini_player_off
+		layout_save(&app.layout)
 	case .Claim_Drops:
 		app.layout.drops_off = !app.layout.drops_off
 		layout_save(&app.layout)
@@ -843,6 +849,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Sync     = "Delay chat to match the stream",
 		.Next_Clip     = "Play the next clip when one ends",
 		.Stream_Previews = "Preview streams on hover",
+		.Mini_Player = "Mini player while browsing",
 		.Watch_Points  = "Earn channel points from watch time",
 		.Normalize_Audio = "Even out loudness between streams and alerts",
 		.Notify_Changes  = "Also when a live channel changes its title or category",
@@ -892,6 +899,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Sync     = "Holds chat back by the stream's delay, so it reacts to what you see instead of ahead of it.",
 		.Next_Clip     = "When a clip ends, the next one in the list plays.",
 		.Stream_Previews = "Resting the mouse on a live stream's card plays it there, muted, at its lowest quality.",
+		.Mini_Player = "Going back from a stream or video keeps it playing in the corner. Click it to go back to it, or its × to stop it.",
 		.Watch_Points  = "Tells Twitch each minute you watch a live stream, so you earn channel points as on the website. Paused and buffering time doesn't count.",
 		.Normalize_Audio = "Evens out loudness between streams, and between quiet talk and loud alerts within one.",
 		.Notify_Changes  = "A notification too when a followed channel that's live changes its title or category.",
@@ -948,7 +956,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	general_switches := []Setting_Switch{.Notifications, .Update_Checks} if NOTIFICATIONS_SUPPORTED else []Setting_Switch{.Update_Checks}
 	all_sections := [?]Section {
 		{title = "General", switches = general_switches, choices = {.Start_View, .Theme, .Accent}, text_size = true},
-		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Stream_Previews, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
+		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Stream_Previews, .Mini_Player, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
 		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames, .Custom_Commands}},
 		{title = "Shortcuts", shortcuts = true},
@@ -979,7 +987,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	}
 	total_h += pad
 	scroll := &b.scroll[.Settings]
-	b.max_scroll[.Settings] = max(0, total_h - rest.h)
+	b.max_scroll[.Settings] = max(0, total_h + mini_player_room(app) - rest.h)
 	scroll^ = clamp(scroll^, 0, b.max_scroll[.Settings])
 
 	p.switches = {}

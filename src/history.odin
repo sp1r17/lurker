@@ -243,7 +243,7 @@ draw_history :: proc(app: ^App, content: Rect) {
 	heading_h := lh_name + pad
 	total_h := pad + heading_h + f32(len(h.entries)) * (row_h + gap) + pad
 	scroll := &b.scroll[.History]
-	b.max_scroll[.History] = max(0, total_h - content.h)
+	b.max_scroll[.History] = max(0, total_h + mini_player_room(app) - content.h)
 	scroll^ = clamp(scroll^, 0, b.max_scroll[.History])
 
 	clip_begin(r, content)
@@ -318,7 +318,7 @@ history_click :: proc(app: ^App, x, y: f32, card: int) -> bool {
 	e := h.entries[card]
 	switch e.kind {
 	case .Live:
-		watch_start(app, strings.clone(e.id, context.temp_allocator))
+		watch_open(app, strings.clone(e.id, context.temp_allocator))
 	case .Video:
 		open_link(app, {kind = .Video, id = e.id})
 	case .Clip:

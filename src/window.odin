@@ -55,7 +55,7 @@ window_hit_test :: proc "c" (window: ^sdl.Window, area: ^sdl.Point, data: rawptr
 // Whether a press at (x, y), in pixels, should drag the window: somewhere that
 // doesn't do anything else when clicked.
 draggable :: proc(app: ^App, x, y: f32) -> bool {
-	switch app.screen {
+	switch showing(app) {
 	case .Watch:
 		w := &app.watch
 		if w.card.open && in_rect(w.card.rect, x, y) {

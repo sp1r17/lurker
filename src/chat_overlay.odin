@@ -348,7 +348,7 @@ chat_overlay_cursor :: proc(app: ^App) -> sdl.SystemCursor {
 	ok := w.overlay_drag.active
 	if ok {
 		edges = w.overlay_drag.edges
-	} else if app.screen == .Watch {
+	} else if showing(app) == .Watch {
 		edges, ok = chat_overlay_grab_at(app, app.mouse.x, app.mouse.y)
 	}
 	if !ok {

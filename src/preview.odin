@@ -240,7 +240,7 @@ preview_frame :: proc(app: ^App) -> (redraw: bool) {
 			log.debugf("preview of %s: first picture", log_private(p.channel))
 		}
 		p.has_frame = true
-		return app.screen == .Browse
+		return showing(app) == .Browse
 	}
 	return false
 }

@@ -59,6 +59,9 @@ pre-roll or mid-roll ads.
 - Sort streams by viewers, start time, name or category; live cards show how
   long the stream has been live, and resting the mouse on one plays it there,
   muted
+- A mini player: going back from a stream or video keeps it playing in the
+  corner while you browse; click it to go back to it, or its × to stop it
+  (switch it off in Settings)
 - A History tab with the streams, videos and clips you've watched
 - Each channel's past broadcasts, highlights, uploads and clips, with chat replay,
   chapters, seek-bar previews, playback speed, and resuming where you left off

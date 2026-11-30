@@ -251,7 +251,7 @@ videos_click :: proc(app: ^App, x, y: f32, card: int) -> bool {
 		return true
 	}
 	if v.chat_button.w > 0 && in_rect(v.chat_button, x, y) {
-		watch_start(app, v.login)
+		watch_open(app, v.login)
 		return true
 	}
 	l := &v.lists[v.kind]
@@ -356,7 +356,7 @@ draw_videos :: proc(app: ^App, content: Rect) {
 	rows := (len(l.videos) + columns - 1) / columns
 	total_h := f32(rows) * card_h + f32(max(rows - 1, 0)) * gap + 2 * pad
 	scroll := &b.scroll[.Videos]
-	b.max_scroll[.Videos] = max(0, total_h - list.h)
+	b.max_scroll[.Videos] = max(0, total_h + mini_player_room(app) - list.h)
 	scroll^ = min(scroll^, b.max_scroll[.Videos])
 	// The next page, once the end is near.
 	if l.next != "" && !l.loading && scroll^ > b.max_scroll[.Videos] - list.h {

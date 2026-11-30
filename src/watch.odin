@@ -57,6 +57,11 @@ Watch :: struct {
 	// it's running anonymously instead.
 	signed_stream:   bool,
 	new_video_frame: bool,
+	// Playing in the mini player over the browse screen (mini_player.odin), where
+	// it is and its close button (from the last draw).
+	minimized:       bool,
+	mini_rect:       Rect,
+	mini_close:      Rect,
 	show_chat:       bool,
 	// The chats over the video were hidden with C, for this watch
 	// (chat_overlay.odin).
@@ -537,7 +542,7 @@ controls_click :: proc(app: ^App, x, y: f32) -> bool {
 		return true
 	}
 	if w.back_button.w > 0 && in_rect(w.back_button, x, y) {
-		watch_stop(app)
+		watch_back(app)
 		return true
 	}
 	if w.follow_button.w > 0 && in_rect(w.follow_button, x, y) {
@@ -849,7 +854,7 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 		case focused.searching:
 			search_close(app, focused)
 		case:
-			watch_stop(app)
+			watch_back(app)
 		}
 	case sdl.K_SPACE:
 		player_toggle_pause(&app.player)
@@ -1056,10 +1061,10 @@ watch_right_click :: proc(app: ^App, x, y: f32) {
 
 // Leaves the stream for `login`'s video page.
 watch_open_videos :: proc(app: ^App, login, name: string) {
-	// Copies: they may point into what watch_stop frees.
+	// Copies: they may point into what stopping the stream frees.
 	channel := strings.clone(login, context.temp_allocator)
 	display := strings.clone(name, context.temp_allocator)
-	watch_stop(app)
+	watch_back(app)
 	browse_open_videos(app, channel, display)
 }
 

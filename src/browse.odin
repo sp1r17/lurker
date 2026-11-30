@@ -845,7 +845,7 @@ search_open_row :: proc(app: ^App, i: int) {
 		}
 	}
 	browse_search_unfocus(app)
-	watch_start(app, login)
+	watch_open(app, login)
 }
 
 // The channel's display name, with its login after it when they differ by more
@@ -1131,7 +1131,7 @@ browse_click :: proc(app: ^App, x, y: f32) -> bool {
 	case .Following, .Top, .Category:
 		l := browse_list(b, b.view)
 		if i < len(l.streams) {
-			watch_start(app, l.streams[i].user_login, info = &l.streams[i])
+			watch_open(app, l.streams[i].user_login, info = &l.streams[i])
 		} else if offline := i - len(l.streams); b.view == .Following && offline < len(b.offline.channels) {
 			// Offline: its videos (which have a button for its chat).
 			c := b.offline.channels[offline]
@@ -1202,6 +1202,7 @@ draw_browse :: proc(app: ^App, screen: Rect) {
 	content := Rect{0, b.header_h + bar_h, screen.w, screen.h - b.header_h - bar_h}
 	if !app.signed_in {
 		draw_sign_in(app, content)
+		draw_mini_player(app)
 		return
 	}
 	switch b.view {
@@ -1229,6 +1230,8 @@ draw_browse :: proc(app: ^App, screen: Rect) {
 	case .History:
 		draw_history(app, content)
 	}
+	// Over the cards, under the menus.
+	draw_mini_player(app)
 	draw_card_menu(app, screen)
 	draw_language_menu(app, b.language_button, screen)
 }
@@ -1371,7 +1374,7 @@ draw_stream_list :: proc(app: ^App, l: ^Stream_List, content: Rect, empty_messag
 		total_h = pad + offline_y + offline_section_height(app, content.w - 2 * pad) + pad
 	}
 	scroll := &b.scroll[b.view]
-	b.max_scroll[b.view] = max(0, total_h - content.h)
+	b.max_scroll[b.view] = max(0, total_h + mini_player_room(app) - content.h)
 	scroll^ = min(scroll^, b.max_scroll[b.view])
 
 	// The hovered card's title, if it's cut short.
@@ -1684,7 +1687,7 @@ draw_category_sections :: proc(
 		total_h += lh_text + pad
 	}
 	scroll := &b.scroll[view]
-	b.max_scroll[view] = max(0, total_h - content.h)
+	b.max_scroll[view] = max(0, total_h + mini_player_room(app) - content.h)
 	if b.reveal_selected && selected >= 0 {
 		// Only the search reveals, and it has one section.
 		b.reveal_selected = false
@@ -1786,7 +1789,7 @@ draw_search :: proc(app: ^App, content: Rect) {
 	status_h := lh_text + pad if status != "" else 0
 	total_h := 2 * pad + f32(rows) * (row_h + row_gap) + status_h
 	scroll := &b.scroll[.Search]
-	b.max_scroll[.Search] = max(0, total_h - content.h)
+	b.max_scroll[.Search] = max(0, total_h + mini_player_room(app) - content.h)
 	if b.reveal_selected {
 		b.reveal_selected = false
 		top := pad + f32(b.selected) * (row_h + row_gap)
