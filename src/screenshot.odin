@@ -77,11 +77,33 @@ user_dirs_pictures :: proc(text, home: string) -> string {
 	return ""
 }
 
-// A screenshot's file name: the channel and the local time, without characters
-// Windows doesn't allow. Allocated with the temp allocator.
-screenshot_name :: proc(channel: string, dt: sdl.DateTime) -> string {
+// How saving a screenshot, or a clip (clip.odin), went.
+Save_Result :: enum {
+	Screenshot,
+	Screenshot_Failed,
+	Clip,
+	Clip_Failed,
+	Clip_Too_Short,
+}
+
+// Where a screenshot or clip of `channel` taken now goes, its folder made if
+// need be. Allocated with the temp allocator.
+save_path :: proc(channel, extension: string) -> (path: string, ok: bool) {
+	dir := screenshot_dir() or_return
+	dt: sdl.DateTime
+	now: sdl.Time
+	if !sdl.GetCurrentTime(&now) || !sdl.TimeToDateTime(now, &dt, true) {
+		return "", false
+	}
+	joined, err := filepath.join({dir, save_name(channel, dt, extension)}, context.temp_allocator)
+	return joined, err == nil
+}
+
+// A screenshot's or clip's file name: the channel and the local time, without
+// characters Windows doesn't allow. Allocated with the temp allocator.
+save_name :: proc(channel: string, dt: sdl.DateTime, extension: string) -> string {
 	who := channel if channel != "" else "lurker"
-	return fmt.tprintf("%s %04d-%02d-%02d %02d.%02d.%02d.png", who, dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second)
+	return fmt.tprintf("%s %04d-%02d-%02d %02d.%02d.%02d.%s", who, dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second, extension)
 }
 
 // Saves the video's current picture, without Lurker's UI, at its own size; the
@@ -91,18 +113,15 @@ watch_screenshot :: proc(app: ^App) {
 	if w.status != .Playing {
 		return
 	}
-	dir, dir_ok := screenshot_dir()
-	dt: sdl.DateTime
-	now: sdl.Time
-	if !dir_ok || !sdl.GetCurrentTime(&now) || !sdl.TimeToDateTime(now, &dt, true) {
-		screenshot_done(app, false)
+	path, path_ok := save_path(w.channel, "png")
+	if !path_ok {
+		save_done(app, .Screenshot_Failed)
 		return
 	}
-	path, err := filepath.join({dir, screenshot_name(w.channel, dt)}, context.temp_allocator)
 	pixels, size, captured := player_capture(&app.player)
-	if err != nil || !captured {
+	if !captured {
 		delete(pixels)
-		screenshot_done(app, false)
+		save_done(app, .Screenshot_Failed)
 		return
 	}
 	jobs_add(&app.assets.jobs, run_screenshot_job, Screenshot_Job{pixels = pixels, size = size, path = strings.clone(path)})
@@ -133,7 +152,7 @@ run_screenshot_job :: proc(job: ^Job) {
 }
 
 finish_screenshot_job :: proc(app: ^App, j: ^Screenshot_Job) {
-	screenshot_done(app, j.saved)
+	save_done(app, .Screenshot if j.saved else .Screenshot_Failed)
 }
 
 destroy_screenshot_job :: proc(j: ^Screenshot_Job) {
@@ -141,23 +160,30 @@ destroy_screenshot_job :: proc(j: ^Screenshot_Job) {
 	delete(j.path)
 }
 
-// Shows how saving the screenshot went.
-screenshot_done :: proc(app: ^App, saved: bool) {
+// Shows how saving the screenshot or clip went.
+save_done :: proc(app: ^App, result: Save_Result) {
 	app.watch.screenshot_until = app.assets.now_ms + SCREENSHOT_NOTICE_MS
-	app.watch.screenshot_saved = saved
+	app.watch.save_result = result
 }
 
-// The notice after S, centred near the top: where the screenshot went, or that
-// it couldn't be saved.
+// The notice after S or V, centred near the top: where the screenshot or clip
+// went, or that it couldn't be saved.
 draw_screenshot_notice :: proc(app: ^App) {
 	w := &app.watch
 	if app.assets.now_ms >= w.screenshot_until {
 		return
 	}
-	if w.screenshot_saved {
+	switch w.save_result {
+	case .Screenshot:
 		draw_notice(app, fmt.tprintf("Screenshot saved in %s", screenshot_folder_label()))
-	} else {
+	case .Screenshot_Failed:
 		draw_notice(app, "Couldn't save the screenshot: the log says why")
+	case .Clip:
+		draw_notice(app, clip_saved_label(w.clip_seconds, screenshot_folder_label()))
+	case .Clip_Failed:
+		draw_notice(app, "Couldn't save the last minute: the log says why")
+	case .Clip_Too_Short:
+		draw_notice(app, "There's nothing to save yet: the stream has only just started")
 	}
 }
 

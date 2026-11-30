@@ -102,10 +102,11 @@ Watch :: struct {
 	// (buffering.odin); nil for the saved one.
 	buffering:        Buffering,
 	quality_override: Maybe(Quality),
-	// Until when the notice after a screenshot (S) shows, and whether it was
-	// saved (screenshot.odin).
+	// Until when the notice after a screenshot (S) or clip (V) shows, what it
+	// says (screenshot.odin), and how long the clip is.
 	screenshot_until: int,
-	screenshot_saved: bool,
+	save_result:      Save_Result,
+	clip_seconds:     int,
 	// Where the stream stats end, for the volume bar to go below them; 0 while
 	// they're hidden. Set while drawing.
 	stats_bottom:     f32,
@@ -882,6 +883,8 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 		watch_toggle_stats(app)
 	case sdl.K_S:
 		watch_screenshot(app)
+	case sdl.K_V:
+		watch_save_clip(app)
 	case sdl.K_RETURN, sdl.K_KP_ENTER:
 		if (w.status == .Offline || w.status == .Ended) && w.vod_state == .Found {
 			watch_play_vod(app)

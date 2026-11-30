@@ -440,6 +440,22 @@ player_set_normalize :: proc(p: ^Player, on: bool) {
 	player_command(p, {"set", "af", NORMALIZE_FILTER if on else ""})
 }
 
+// Writes what mpv keeps of the stream from `start` to `end` (seconds) to
+// `path`, in the format of its extension, replacing what's there. .Dumped comes
+// once mpv is done, whether or not it worked; not if this is false.
+player_dump :: proc(p: ^Player, start, end: f64, path: string) -> bool {
+	argv := [?]cstring{"dump-cache", fmt.ctprintf("%.3f", start), fmt.ctprintf("%.3f", end), strings.clone_to_cstring(path, context.temp_allocator), nil}
+	if err := mpv.command_async(p.handle, DUMP_REPLY, raw_data(argv[:])); err < 0 {
+		log.warnf("mpv can't save the stream: %s", mpv.error_string(err))
+		return false
+	}
+	return true
+}
+
+// Tells player_dump's reply from other commands', which have 0.
+@(private = "file")
+DUMP_REPLY :: 1
+
 player_command :: proc(p: ^Player, args: []cstring) {
 	argv := make([]cstring, len(args) + 1, context.temp_allocator)
 	copy(argv, args)
@@ -455,6 +471,8 @@ Player_Event :: enum {
 	Playing,
 	// The stream reached its end, or failed (the reason is logged).
 	Ended,
+	// mpv is done with player_dump.
+	Dumped,
 }
 
 // The video's current picture at its own size, without Lurker's UI: RGBA rows,
@@ -514,6 +532,11 @@ player_handle_events :: proc(p: ^Player) -> (events: Player_Events) {
 			property_changed(p, (^mpv.Event_Property)(e.data))
 		case .Log_Message:
 			m := (^mpv.Event_Log_Message)(e.data)
+			// One for every packet once the disk is full, hundreds for a clip;
+			// clip.odin says it once.
+			if strings.has_prefix(string(m.text), "Failed writing packet") {
+				continue
+			}
 			log.warnf("mpv %s: %s", m.prefix, strings.trim_right_space(string(m.text)))
 		case .End_File:
 			end := (^mpv.Event_End_File)(e.data)
@@ -529,7 +552,9 @@ player_handle_events :: proc(p: ^Player) -> (events: Player_Events) {
 			if e.error < 0 {
 				log.warnf("mpv command failed: %s", mpv.error_string(e.error))
 			}
-
+			if e.reply_userdata == DUMP_REPLY {
+				events += {.Dumped}
+			}
 		}
 	}
 }

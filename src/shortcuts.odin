@@ -26,6 +26,7 @@ SHORTCUTS :: [?]Shortcut {
 	{"O", "Chat over the video, or beside it"},
 	{"I", "Show or hide the stream stats"},
 	{"S", "Screenshot of the video, saved in Pictures/Lurker"},
+	{"V", "Save the last minute of a live stream, in Pictures/Lurker"},
 	{"R", "Refresh (or start a frozen stream again)"},
 	{"Enter", "Chat in the focused split, or play an offline channel's last broadcast"},
 	{"Ctrl+T / Ctrl+W", "Open / close a chat split"},

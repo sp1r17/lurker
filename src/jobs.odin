@@ -53,6 +53,7 @@ Job_Payload :: union {
 	Latency_Job,
 	Points_Job,
 	Screenshot_Job,
+	Clip_Job,
 	Bonus_Job,
 	Drops_Job,
 	Room_Name_Job,
@@ -222,6 +223,8 @@ destroy_job :: proc(job: ^Job) {
 		destroy_points_job(&p)
 	case Screenshot_Job:
 		destroy_screenshot_job(&p)
+	case Clip_Job:
+		destroy_clip_job(&p)
 	case Bonus_Job:
 		destroy_bonus_job(&p)
 	case Drops_Job:

@@ -122,6 +122,8 @@ App :: struct {
 	browse:          Browse,
 	sign_in:         Sign_In,
 	watch:           Watch,
+	// Outlives the watch it's of.
+	clip:            Clip,
 	// Bumped whenever a watch starts or stops, so jobs for an old one are ignored.
 	session:         int,
 	// For Chat_Pane.id.
@@ -247,6 +249,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	if !sdl.SetWindowHitTest(window, window_hit_test, &app) {
 		log.warnf("can't make the window draggable: %s", sdl.GetError())
 	}
+	defer delete(app.clip.path)
 	app.client_id = config.client_id
 	app.browse.hovered = -1
 	app.window_focused = true
@@ -674,6 +677,9 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		if .Shutdown in events {
 			return false
 		}
+		if .Dumped in events {
+			clip_written(app)
+		}
 		watch_player_events(app, events)
 		redraw^ = true
 	case u32(e.type) == app.player.redraw_event:
@@ -785,6 +791,8 @@ finish_jobs :: proc(app: ^App) {
 			finish_points_job(app, &p)
 		case Screenshot_Job:
 			finish_screenshot_job(app, &p)
+		case Clip_Job:
+			finish_clip_job(app, &p)
 		case Bonus_Job:
 			finish_bonus_job(app, &p)
 		case Drops_Job:
