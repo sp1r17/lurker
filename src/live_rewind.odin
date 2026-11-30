@@ -164,7 +164,9 @@ live_rewind_tick :: proc(app: ^App) -> (wait_ms: int) {
 	if app.screen != .Watch || !playing_live(w) {
 		return -1
 	}
-	live_rewind_update(&w.rewind, now_seconds(app), app.player.position, player_paused(&app.player), app.player.cache)
+	now := now_seconds(app)
+	live_rewind_update(&w.rewind, now, app.player.position, player_paused(&app.player), app.player.cache)
+	catch_up_tick(app, now)
 	return BUFFERING_CHECK_MS
 }
 
@@ -247,10 +249,11 @@ live_bar_click :: proc(app: ^App, x: f32) {
 	live_seek_to(app, start + at * (pos + behind - start))
 }
 
-// "Live", or how far behind it playback is. Allocated with the temp allocator.
-live_label :: proc(behind: f64, is_behind, paused: bool) -> string {
+// "Live" (and catching up after a stall, catch_up.odin), or how far behind it
+// playback is. Allocated with the temp allocator.
+live_label :: proc(behind: f64, is_behind, paused, catching_up: bool) -> string {
 	if !is_behind {
-		return "Live"
+		return "Live  ·  Catching up" if catching_up else "Live"
 	}
 	label := fmt.tprintf("-%s  ·  Go live", format_clock(int(behind + 0.5)))
 	return fmt.tprintf("%s  ·  Paused", label) if paused else label
@@ -279,7 +282,7 @@ draw_live_seek :: proc(app: ^App, right: f32) {
 	pad := 16 * scale
 	seek, seeking := w.rewind.seek.?
 	is_behind := w.rewind.behind && !(seeking && seek.to_live)
-	label := live_label(behind, is_behind, player_paused(&app.player))
+	label := live_label(behind, is_behind, player_paused(&app.player), w.catch_up.active)
 	panel := Rect{v.x + pad, v.y + v.h - pad - lh - 12 * scale, text_width(r, .Bold, size, label) + 24 * scale, lh + 12 * scale}
 	color := LIVE_RED
 	if is_behind {

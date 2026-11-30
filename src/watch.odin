@@ -205,6 +205,8 @@ Watch :: struct {
 	// (live_rewind.odin).
 	rewind:           Live_Rewind,
 	go_live_button:   Rect,
+	// Catching up after a stall (catch_up.odin).
+	catch_up:         Catch_Up,
 	// The past broadcast's chat, in place of the live chat while it plays.
 	replay:           Chat_Replay,
 	// From the last draw, in pixels: the video, the header button that hides the
@@ -359,6 +361,9 @@ start_stream :: proc(app: ^App, signed: bool) {
 	// Another rendition, or the stream started over: its anchor is taken again.
 	latency_reset(&w.latency)
 	w.rewind = {}
+	w.catch_up = {}
+	// Not the last video's, nor the last stream's if it was catching up.
+	player_set_speed(&app.player, 1)
 	w.retry_at = 0
 	s: Streamlink
 	ok: bool

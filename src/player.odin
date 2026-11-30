@@ -360,6 +360,11 @@ player_frame_step :: proc(p: ^Player, back: bool) {
 	player_command(p, {"frame-back-step" if back else "frame-step"})
 }
 
+// mpv keeps the speed from one file to the next.
+player_set_speed :: proc(p: ^Player, speed: f64) {
+	player_command(p, {"set", "speed", fmt.ctprintf("%.2f", speed)})
+}
+
 // Pauses, or plays on.
 player_toggle_pause :: proc(p: ^Player) {
 	p.stepping = false

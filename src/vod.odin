@@ -209,6 +209,9 @@ watch_play_vod :: proc(app: ^App, start: f64 = -1) {
 	player_command(&app.player, {"stop"})
 	streamlink_stop(&w.streamlink)
 	player_clear(&app.player)
+	// Not the live stream's, if it was catching up.
+	w.catch_up = {}
+	player_set_speed(&app.player, w.speed)
 	w.status = .Starting
 	w.ended_at = 0
 	w.retry_at = 0
