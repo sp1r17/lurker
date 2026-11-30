@@ -30,6 +30,8 @@ Player :: struct {
 	position:      Maybe(f64),
 	duration:      Maybe(f64),
 	paused:        bool,
+	// What it holds of the stream, for rewinding (live_rewind.odin).
+	cache:         Player_Cache,
 	// A frame step under way: mpv plays the frame, unpausing for it, and then
 	// pauses again; it counts as paused throughout (player_frame_step).
 	stepping:      bool,
@@ -194,6 +196,7 @@ player_init :: proc(p: ^Player) -> Player_Error {
 	mpv.observe_property(p.handle, 0, "duration", .Double)
 	mpv.observe_property(p.handle, 0, "pause", .Flag)
 	mpv.observe_property(p.handle, 0, "audio-device-list", .String)
+	mpv.observe_property(p.handle, 0, "demuxer-cache-state", .String)
 	for prop in STATS_PROPERTIES {
 		mpv.observe_property(p.handle, 0, prop.name, prop.format)
 	}
@@ -224,7 +227,7 @@ player_destroy :: proc(p: ^Player) {
 
 // mpv's built-in low-latency profile, minus single-threaded decoding (which can
 // drop frames at 1080p60) and skipping stream probing (which could miss the audio
-// in what streamlink sends). With no buffer, no cache either.
+// in what streamlink sends).
 LOW_LATENCY_OPTIONS :: "audio-buffer=0,stream-buffer-size=4k,demuxer-lavf-o-add=fflags=+nobuffer,demuxer-lavf-analyzeduration=0.1,video-sync=audio,interpolation=no,video-latency-hacks=yes"
 
 // The buffers low latency offers (Layout.latency_buffer_ms), in ms: none, or
@@ -234,6 +237,13 @@ LOW_LATENCY_OPTIONS :: "audio-buffer=0,stream-buffer-size=4k,demuxer-lavf-o-add=
 // second more is about a second further behind (measured: 1.5 s behind with
 // none, 2.5 s with 2 s, 3.5 s with 3 s).
 LOW_LATENCY_BUFFERS :: [?]int{0, 2000, 3000, 4000}
+
+// What mpv keeps of a live stream in memory: what's played, for rewinding (about
+// 100 s at 8 Mbit/s), and up to LIVE_AHEAD_BYTES still to play. There's room for
+// more ahead than back, as rewinding turns what's behind into what's ahead, and
+// mpv stops reading the stream once that's full, which then falls behind live.
+LIVE_BACK_BYTES :: 100 * 1024 * 1024
+LIVE_AHEAD_BYTES :: 200 * 1024 * 1024
 
 // What mpv does to the picture (Layout.video_enhancement).
 Video_Enhancement :: enum {
@@ -264,14 +274,17 @@ video_options :: proc(v: Video_Enhancement) -> string {
 	return ""
 }
 
-// Plays `url`. With `low_latency`, mpv buffers as little as it can, or
+// Plays live stream `url`. With `low_latency`, mpv buffers as little as it can, or
 // `buffer_ms` of video; `video` is what it does to the picture. The options
 // apply to this file only, so they're gone with the next.
 player_load :: proc(p: ^Player, url: string, low_latency := false, buffer_ms := 0, video := Video_Enhancement.Off) {
 	stats_reset(&p.stats)
 	options := make([dynamic]string, context.temp_allocator)
+	append(&options, fmt.tprintf("demuxer-max-back-bytes=%d,demuxer-max-bytes=%d,demuxer-donate-buffer=no", LIVE_BACK_BYTES, LIVE_AHEAD_BYTES))
 	if low_latency {
-		cache := "cache=no,cache-pause=no"
+		// The cache is for rewinding, and adds no latency (measured) when nothing
+		// waits for it. Without it, mpv would also stop reading while rewound.
+		cache := "cache=yes,cache-pause=no"
 		if buffer_ms > 0 {
 			cache = fmt.tprintf("cache=yes,cache-pause=yes,cache-pause-initial=yes,cache-pause-wait=%.1f", f64(buffer_ms) / 1000)
 		}
@@ -316,6 +329,7 @@ player_load_at :: proc(p: ^Player, url: string, start: f64, online_segments := f
 load_with_options :: proc(p: ^Player, url: string, options: []string) {
 	// A step through the last video doesn't carry over.
 	p.stepping = false
+	p.cache = {}
 	curl := strings.clone_to_cstring(url, context.temp_allocator)
 	if len(options) == 0 {
 		player_command(p, {"loadfile", curl})
@@ -401,6 +415,8 @@ property_changed :: proc(p: ^Player, prop: ^mpv.Event_Property) {
 		p.position = number
 	case "duration":
 		p.duration = number
+	case "demuxer-cache-state":
+		p.cache = parse_player_cache(text)
 	case "audio-device-list":
 		parse_audio_devices(text, &p.audio_devices)
 	case "pause":

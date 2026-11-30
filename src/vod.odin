@@ -285,11 +285,26 @@ vod_position :: proc(app: ^App) -> f64 {
 	return pos
 }
 
-// Left and Right seek while a past broadcast plays. Returns true if the key was used.
+// Left and Right seek, in a live stream too, where End goes back to live; the
+// rest is for past broadcasts. Returns true if the key was used.
 vod_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 	w := &app.watch
-	if !w.playing_vod || w.status != .Playing {
+	if w.status != .Playing {
 		return false
+	}
+	if !w.playing_vod {
+		switch key.key {
+		case sdl.K_LEFT:
+			live_seek_by(app, -LIVE_SEEK_SECONDS)
+		case sdl.K_RIGHT:
+			live_seek_by(app, LIVE_SEEK_SECONDS)
+		case sdl.K_END:
+			live_seek_end(app)
+		case:
+			return false
+		}
+		w.controls_until = app.assets.now_ms + CONTROLS_MS
+		return true
 	}
 	if vod_extras_key(app, key) {
 		return true
@@ -390,7 +405,15 @@ vod_click :: proc(app: ^App, x, y: f32) -> bool {
 		watch_open_videos(app, w.channel, w.info.user_name if w.has_info else "")
 		return true
 	}
+	if w.go_live_button.w > 0 && in_rect(w.go_live_button, x, y) {
+		live_seek_end(app)
+		return true
+	}
 	if w.seek_bar.w > 0 && in_rect(w.seek_bar, x, y) {
+		if !w.playing_vod {
+			live_bar_click(app, x)
+			return true
+		}
 		if duration, ok := player_duration(&app.player); ok && duration > 0 {
 			at := clamp((x - w.seek_bar.x) / w.seek_bar.w, 0, 1) * f32(duration)
 			player_command(&app.player, {"seek", fmt.ctprintf("%.1f", at), "absolute"})

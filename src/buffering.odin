@@ -102,7 +102,9 @@ buffering_tick :: proc(app: ^App) -> (wait_ms: int) {
 	if p, ok := player_position(&app.player); ok {
 		pos = p
 	}
-	if buffering_update(&w.buffering, max(app.assets.now_ms, 1), pos, player_paused(&app.player)) {
+	// Nor is waiting for a seek to land (live_rewind.odin) a stall.
+	still := player_paused(&app.player) || w.rewind.seek != nil
+	if buffering_update(&w.buffering, max(app.assets.now_ms, 1), pos, still) {
 		watch_lower_quality(app)
 	}
 	return BUFFERING_CHECK_MS
