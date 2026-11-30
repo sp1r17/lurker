@@ -4,7 +4,7 @@ import "core:strings"
 import sdl "vendor:sdl3"
 
 // The keyboard shortcut list (?): over everything, on either screen, until
-// Esc, ? or a click. The same as the README's table, which a test checks.
+// Esc, ? or a click. The same as USAGE.md's table, which a test checks.
 
 Shortcut :: struct {
 	keys, action: string,
