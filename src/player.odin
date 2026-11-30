@@ -283,6 +283,16 @@ player_load :: proc(p: ^Player, url: string, low_latency := false, buffer_ms := 
 	load_with_options(p, url, options[:])
 }
 
+// Plays `url` to be looked at only (a preview): no audio track decoded at all,
+// and no yt-dlp trying the address when it doesn't load. streamlink hands a
+// live stream over in bursts, so mpv waits for 2 s of it before starting (or
+// going on after running dry): started on the first bytes, it ran dry within
+// seconds and stopped for about 2 s at a time.
+player_load_silent :: proc(p: ^Player, url: string) {
+	stats_reset(&p.stats)
+	load_with_options(p, url, {"aid=no", "ytdl=no", "cache-pause-initial=yes", "cache-pause-wait=2"})
+}
+
 // Plays `url` from `start` seconds in (for a past broadcast). With
 // `online_segments`, `url` is a local playlist whose segments are on the web,
 // which FFmpeg only fetches from a local playlist when told to.

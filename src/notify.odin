@@ -395,13 +395,14 @@ notifications_clicked :: proc(app: ^App) {
 notification_clicked :: proc(app: ^App, c: Notify_Click) {
 	window_activate(app, c.token)
 	if c.login == "" {
-		if app.screen == .Watch {
-			watch_stop(app)
+		if showing(app) == .Watch {
+			watch_back(app)
 		}
 		browse_set_view(app, .Following)
 		return
 	}
 	if app.screen == .Watch && app.watch.channel == c.login {
+		watch_restore(app)
 		return
 	}
 	for &s in app.browse.following.streams {

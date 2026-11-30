@@ -31,6 +31,8 @@ Setting_Switch :: enum {
 	Chat_Overlay,
 	Chat_Sync,
 	Next_Clip,
+	Stream_Previews,
+	Mini_Player,
 	Watch_Points,
 	Normalize_Audio,
 	Notify_Changes,
@@ -52,6 +54,8 @@ Setting_Choice :: enum {
 	Notify_For,
 	Streamer_Mode,
 	Start_View,
+	Theme,
+	Accent,
 }
 
 // The Settings page's lists, each with a box to add to it and a button on each
@@ -405,6 +409,10 @@ setting_on :: proc(app: ^App, s: Setting_Switch) -> bool {
 		return l.chat_sync
 	case .Next_Clip:
 		return !l.next_clip_off
+	case .Stream_Previews:
+		return !l.previews_off
+	case .Mini_Player:
+		return !l.mini_player_off
 	case .Watch_Points:
 		return !l.points_off
 	case .Normalize_Audio:
@@ -476,6 +484,11 @@ setting_value :: proc(app: ^App, c: Setting_Choice) -> string {
 		return labels[l.streamer_mode]
 	case .Start_View:
 		return BROWSE_TAB_LABELS[app.layout.start_view]
+	case .Theme:
+		labels := THEME_LABELS
+		return labels[l.theme]
+	case .Accent:
+		return fmt.tprint(l.accent)
 	}
 	return ""
 }
@@ -552,6 +565,12 @@ setting_next :: proc(app: ^App, c: Setting_Choice) {
 			next = .Off
 		}
 		l.streamer_mode = next
+	case .Theme:
+		l.theme = Theme((int(l.theme) + 1) % len(Theme))
+		apply_theme(l.theme, l.accent)
+	case .Accent:
+		l.accent = Accent((int(l.accent) + 1) % len(Accent))
+		apply_theme(l.theme, l.accent)
 	case .Start_View:
 		views := START_VIEWS
 		at := 0
@@ -650,6 +669,12 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 		layout_save(&app.layout)
 	case .Next_Clip:
 		app.layout.next_clip_off = !app.layout.next_clip_off
+		layout_save(&app.layout)
+	case .Stream_Previews:
+		app.layout.previews_off = !app.layout.previews_off
+		layout_save(&app.layout)
+	case .Mini_Player:
+		app.layout.mini_player_off = !app.layout.mini_player_off
 		layout_save(&app.layout)
 	case .Claim_Drops:
 		app.layout.drops_off = !app.layout.drops_off
@@ -823,6 +848,8 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Overlay         = "Chat over the video (O)",
 		.Chat_Sync     = "Delay chat to match the stream",
 		.Next_Clip     = "Play the next clip when one ends",
+		.Stream_Previews = "Preview streams on hover",
+		.Mini_Player = "Mini player while browsing",
 		.Watch_Points  = "Earn channel points from watch time",
 		.Normalize_Audio = "Even out loudness between streams and alerts",
 		.Notify_Changes  = "Also when a live channel changes its title or category",
@@ -842,6 +869,8 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Notify_For     = "Notify for",
 		.Streamer_Mode  = "Streamer mode",
 		.Start_View     = "Start page",
+		.Theme          = "Theme",
+		.Accent         = "Accent colour",
 	}
 	// What each does, shown when it's hovered.
 	switch_tips := [Setting_Switch]string {
@@ -869,6 +898,8 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Chat_Overlay         = "Chat on top of the video instead of beside it. O turns it on and off while watching.",
 		.Chat_Sync     = "Holds chat back by the stream's delay, so it reacts to what you see instead of ahead of it.",
 		.Next_Clip     = "When a clip ends, the next one in the list plays.",
+		.Stream_Previews = "Resting the mouse on a live stream's card plays it there, muted, at its lowest quality.",
+		.Mini_Player = "Going back from a stream or video keeps it playing in the corner. Click it to go back to it, or its × to stop it.",
 		.Watch_Points  = "Tells Twitch each minute you watch a live stream, so you earn channel points as on the website. Paused and buffering time doesn't count.",
 		.Normalize_Audio = "Evens out loudness between streams, and between quiet talk and loud alerts within one.",
 		.Notify_Changes  = "A notification too when a followed channel that's live changes its title or category.",
@@ -888,6 +919,8 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Notify_For     = "Every followed channel but the ones you mute, or only the ones you choose. The list is below.",
 		.Streamer_Mode  = "Hides whispers (they show once it's off), link previews, your account's name and the sign-in code, and mutes the mention sound. \"While OBS is running\" isn't offered in the Flatpak, which can't see other programs.",
 		.Start_View     = "The tab Lurker opens on.",
+		.Theme          = "Dark, or Black: pure black behind everything, for OLED screens.",
+		.Accent         = "The colour of buttons, links, tabs and selected text.",
 	}
 	TEXT_SIZE_TIP :: "Makes all of Lurker's text larger or smaller. Ctrl and the mouse wheel do it too."
 	LANGUAGE_TIP :: "Streams in other languages are grayed out or hidden in the stream lists. Channels you follow show whatever their language."
@@ -922,8 +955,8 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	}
 	general_switches := []Setting_Switch{.Notifications, .Update_Checks} if NOTIFICATIONS_SUPPORTED else []Setting_Switch{.Update_Checks}
 	all_sections := [?]Section {
-		{title = "General", switches = general_switches, choices = {.Start_View}, text_size = true},
-		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
+		{title = "General", switches = general_switches, choices = {.Start_View, .Theme, .Accent}, text_size = true},
+		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Stream_Previews, .Mini_Player, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
 		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames, .Custom_Commands}},
 		{title = "Shortcuts", shortcuts = true},
@@ -954,7 +987,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	}
 	total_h += pad
 	scroll := &b.scroll[.Settings]
-	b.max_scroll[.Settings] = max(0, total_h - rest.h)
+	b.max_scroll[.Settings] = max(0, total_h + mini_player_room(app) - rest.h)
 	scroll^ = clamp(scroll^, 0, b.max_scroll[.Settings])
 
 	p.switches = {}

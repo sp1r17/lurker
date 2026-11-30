@@ -6,8 +6,8 @@ import "core:strings"
 import sdl "vendor:sdl3"
 
 CHAT_HEADER_HEIGHT :: 30
-CHAT_HEADER :: Color{0x1f, 0x1f, 0x23, 255}
-CHAT_DIVIDER :: Color{0x0e, 0x0e, 0x10, 255}
+CHAT_HEADER := Color{0x1f, 0x1f, 0x23, 255}
+CHAT_DIVIDER := Color{0x0e, 0x0e, 0x10, 255}
 
 // One channel's chat, as a split: its messages, emotes and badges, chat box and
 // search. A new split has no channel yet and asks for one in its chat box.

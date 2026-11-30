@@ -262,7 +262,7 @@ shortcut_capture :: proc(app: ^App, ev: sdl.KeyboardEvent) {
 // Whether the Settings page is on screen: the browse screen's, or the window
 // over the stream.
 settings_shown :: proc(app: ^App) -> bool {
-	switch app.screen {
+	switch showing(app) {
 	case .Browse:
 		return app.browse.view == .Settings
 	case .Watch:

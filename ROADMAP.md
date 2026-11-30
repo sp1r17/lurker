@@ -89,13 +89,13 @@ New:
 - Multistream: two to four streams at once, side by side or one large with the
   others small, choosing which one is heard
 - A mini player while browsing: the stream being watched keeps playing in a
-  small window or a live thumbnail
-- A preview of a stream when hovering its card
+  small window (done)
+- A preview of a stream when hovering its card (done)
 - A buffered mode, the opposite of low latency: rewinding a live stream by a
   few seconds, saving the last minute to a file, speeding up slightly to catch
   up when the stream falls behind, and smooth motion on high refresh rate
   screens
-- Themes
+- Themes: Dark or Black (OLED), with an accent colour (done)
 
 Chat, catching up with Chatterino:
 

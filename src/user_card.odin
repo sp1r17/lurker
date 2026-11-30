@@ -9,8 +9,8 @@ USER_CARD_WIDTH :: 380
 USER_CARD_AVATAR :: 64
 // The tallest the card's message list grows, in logical pixels; it scrolls past that.
 USER_CARD_LIST_HEIGHT :: 360
-USER_CARD_BACKGROUND :: Color{0x18, 0x18, 0x1b, 250}
-USER_CARD_BORDER :: Color{0x3a, 0x3a, 0x40, 255}
+USER_CARD_BACKGROUND := Color{0x18, 0x18, 0x1b, 250}
+USER_CARD_BORDER := Color{0x3a, 0x3a, 0x40, 255}
 
 // A user's Twitch account, from Helix /users. Strings are owned.
 User_Info :: struct {

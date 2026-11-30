@@ -130,6 +130,8 @@ App :: struct {
 	chat_wake_event: u32,
 	// Pushed when the EventSub listener has news (eventsub.odin).
 	eventsub_event:  u32,
+	// The stream previewed under the mouse while browsing (preview.odin).
+	preview:         Preview,
 	// Chat lines waiting to be written to log files (chat_logs.odin).
 	chat_logs:       Chat_Logs,
 	// The action Settings → Shortcuts is waiting for a key for (bindings.odin).
@@ -258,6 +260,8 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 		return false
 	}
 	defer player_destroy(&app.player)
+	// Before the window's GL context goes, as the player's does.
+	defer preview_destroy(&app.preview)
 
 	defer images_destroy(&a.images)
 	defer emotes_destroy(&a.emotes)
@@ -293,6 +297,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	player_set_audio_device(&app.player, app.layout.audio_device)
 	player_set_audio_delay(&app.player, app.layout.audio_delay_ms)
 	a.renderer.text_scale = f32(app.layout.text_size) / 100
+	apply_theme(app.layout.theme, app.layout.accent)
 	defer layout_destroy(&app.layout)
 	defer mentions_destroy(&app.mentions)
 	defer link_previews_destroy(&app.previews)
@@ -341,7 +346,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 		// whichever is due first.
 		wait := a.next_frame_ms if a.next_frame_ms >= 0 else -1
 		dues := []int{-1, -1, volume_osd_wait(&app), controls_wait(&app), stream_info_tick(&app), stream_end_tick(&app), stream_retry_tick(&app), text_size_osd_wait(&app), replay_tick(&app), watched_tick(&app), resume_notice_wait(&app), screenshot_notice_wait(&app), buffering_tick(&app), bonus_tick(&app), drops_tick(&app), chat_banner_tick(&app), whispers_tick(&app), streamer_tick(&app), chat_logs_tick(&app), live_poll_tick(&app), update_tick(&app), ping_tick(&app), latency_tick(&app), chat_delay_tick(&app), settings_wait(&app), settings_restart_tick(&app), points_tick(&app), mention_sound_tick(&app)}
-		if app.screen == .Browse {
+		if showing(&app) == .Browse {
 			dues[0], dues[1] = browse_tick(&app), sign_in_tick(&app)
 		}
 		for due in dues {
@@ -423,10 +428,10 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 	case e.type == .WINDOW_EXPOSED || e.type == .WINDOW_PIXEL_SIZE_CHANGED:
 		redraw^ = true
 	case e.type == .TEXT_INPUT:
-		if app.screen == .Watch && settings_typing(&app.browse) {
+		if showing(app) == .Watch && settings_typing(&app.browse) {
 			settings_text(app, string(e.text.text))
 			redraw^ = true
-		} else if app.screen == .Watch {
+		} else if showing(app) == .Watch {
 			pane_text_input(app, string(e.text.text))
 			redraw^ = true
 		} else if app.browse.search.focused {
@@ -448,18 +453,18 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 	case e.type == .MOUSE_BUTTON_DOWN && app.shortcuts_open:
 		app.shortcuts_open = false
 		redraw^ = true
-	case e.type == .KEY_DOWN && app.screen == .Watch && settings_typing(&app.browse):
+	case e.type == .KEY_DOWN && showing(app) == .Watch && settings_typing(&app.browse):
 		// Typing in the settings window's boxes.
 		settings_key(app, e.key)
 		redraw^ = true
-	case e.type == .KEY_DOWN && app.screen == .Watch && is_typing(app):
+	case e.type == .KEY_DOWN && showing(app) == .Watch && is_typing(app):
 		// Typing: every key goes to the box.
 		pane_input_key(app, e.key)
 		redraw^ = true
-	case e.type == .KEY_DOWN && app.screen == .Browse && app.browse.search.focused:
+	case e.type == .KEY_DOWN && showing(app) == .Browse && app.browse.search.focused:
 		browse_search_key(app, e.key)
 		redraw^ = true
-	case e.type == .KEY_DOWN && app.screen == .Browse && settings_typing(&app.browse):
+	case e.type == .KEY_DOWN && showing(app) == .Browse && settings_typing(&app.browse):
 		settings_key(app, e.key)
 		redraw^ = true
 	case e.type == .KEY_DOWN && is_question_key(e.key):
@@ -477,7 +482,7 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		case sdl.K_F:
 			if key.mod & SHORTCUT_MOD != {} {
 				// Ctrl+F searches the focused chat, or channels when browsing.
-				if app.screen == .Watch {
+				if showing(app) == .Watch {
 					search_open(app, app.watch.panes[app.watch.focus])
 				} else {
 					browse_search_focus(app)
@@ -487,7 +492,7 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 			}
 			toggle_fullscreen(app)
 		case:
-			switch app.screen {
+			switch showing(app) {
 			case .Watch:
 				if !watch_key(app, key) {
 					return true
@@ -499,6 +504,9 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 					case sign_in_active(app):
 						sign_in_cancel(app)
 					case browse_back(app):
+					case app.screen == .Watch:
+						// The mini player goes before Lurker does.
+						watch_stop(app)
 					case:
 						return false
 					}
@@ -544,7 +552,7 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 			window_drag_motion(app, app.mouse.x, app.mouse.y)
 			chat_overlay_drag_motion(app, app.mouse.x, app.mouse.y)
 			settings_window_drag_motion(app, app.mouse.x, app.mouse.y)
-			if app.screen == .Watch {
+			if showing(app) == .Watch {
 				for p in app.watch.panes {
 					_ = chat_select_motion(&app.assets, &p.view, p.messages_rect, app.mouse.x, app.mouse.y, app.scale)
 				}
@@ -553,15 +561,15 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 			app.drag_armed = false
 		}
 		chat_overlay_update_cursor(app)
-		if app.screen == .Watch {
+		if showing(app) == .Watch {
 			watch_mouse_moved(app, app.mouse.x, app.mouse.y)
 		}
-		if app.screen == .Browse {
+		if showing(app) == .Browse {
 			app.browse.hovered = browse_card_at(&app.browse, app.mouse.x, app.mouse.y)
 			// Cards, tabs, buttons and links change colour under the mouse.
 			redraw^ = true
 		}
-		if app.screen == .Watch {
+		if showing(app) == .Watch {
 			// The hide button lights up, and the show-chat tab appears, under the
 			// mouse. Video frames redraw anyway; a paused or ended stream doesn't.
 			redraw^ = true
@@ -580,7 +588,7 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 			redraw^ = true
 			break
 		}
-		switch app.screen {
+		switch showing(app) {
 		case .Watch:
 			watch_scroll(app, x, y, e.wheel.y)
 			redraw^ = true
@@ -594,7 +602,7 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		if e.button.button == sdl.BUTTON_LEFT {
 			chat_overlay_release(app)
 			settings_window_release(app)
-			if app.screen == .Watch {
+			if showing(app) == .Watch {
 				for p in app.watch.panes {
 					chat_select_release(&p.view)
 				}
@@ -604,19 +612,22 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		}
 	case e.type == .MOUSE_BUTTON_DOWN:
 		// The mouse's back button leaves the stream, like a browser's.
-		if e.button.button == sdl.BUTTON_X1 && app.screen == .Watch {
-			watch_stop(app)
+		if e.button.button == sdl.BUTTON_X1 && showing(app) == .Watch {
+			watch_back(app)
 			redraw^ = true
 			return true
 		}
 		// A right-click on a chat message opens its menu.
-		if e.button.button == sdl.BUTTON_RIGHT && app.screen == .Watch {
+		if e.button.button == sdl.BUTTON_RIGHT && showing(app) == .Watch {
 			watch_right_click(app, e.button.x * density, e.button.y * density)
 			redraw^ = true
 			return true
 		}
+		if showing(app) == .Browse && e.button.button != sdl.BUTTON_LEFT && on_mini_player(app, e.button.x * density, e.button.y * density) {
+			return true
+		}
 		// On a card, a menu for following or blocking its channel or category.
-		if e.button.button == sdl.BUTTON_RIGHT && app.screen == .Browse && app.signed_in {
+		if e.button.button == sdl.BUTTON_RIGHT && showing(app) == .Browse && app.signed_in {
 			browse_right_click(app, e.button.x * density, e.button.y * density)
 			redraw^ = true
 			return true
@@ -627,16 +638,18 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		x, y := e.button.x * density, e.button.y * density
 		redraw^ = true
 		// Under the chats over the video, they're covered: the chats take it.
-		if !(app.screen == .Watch && (on_chat_overlay(app, x, y) || on_settings_window(app, x, y))) && window_controls_click(app, x, y) {
+		if !(showing(app) == .Watch && (on_chat_overlay(app, x, y) || on_settings_window(app, x, y))) && window_controls_click(app, x, y) {
 			return true
 		}
 		window_press(app, x, y, e.button.clicks)
-		switch app.screen {
+		switch showing(app) {
 		case .Watch:
 			watch_click(app, x, y)
 			redraw^ = true
 		case .Browse:
-			browse_click(app, x, y)
+			if !mini_player_click(app, x, y) {
+				browse_click(app, x, y)
+			}
 		}
 	case u32(e.type) == app.eventsub_event:
 		eventsub_events_arrived(app)
@@ -650,6 +663,12 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 	case u32(e.type) == app.notifications.click_event:
 		notifications_clicked(app)
 		redraw^ = true
+	case app.preview.ready && u32(e.type) == app.preview.player.events_event:
+		preview_events(app)
+	case app.preview.ready && u32(e.type) == app.preview.player.redraw_event:
+		if preview_frame(app) {
+			redraw^ = true
+		}
 	case u32(e.type) == app.player.events_event:
 		events := player_handle_events(&app.player)
 		if .Shutdown in events {
@@ -829,8 +848,11 @@ draw :: proc(app: ^App) {
 	a.now_ms = int(sdl.GetTicks())
 	screen := Rect{0, 0, f32(w), f32(h)}
 
-	if app.screen == .Watch {
+	if showing(app) == .Watch {
 		watch_prepare(app, screen)
+	} else {
+		preview_prepare(app)
+		mini_player_prepare(app, screen)
 	}
 	// The font atlas can grow mid-frame, which needs one more pass; so does a menu
 	// opening or moving, so what's behind it is drawn knowing where it is.
@@ -841,13 +863,15 @@ draw :: proc(app: ^App) {
 		app.menu_rect_next = {}
 		app.real_mouse = mouse
 		app.mouse_under_menu = app.menu_rect.w > 0 && in_rect(app.menu_rect, mouse.x, mouse.y)
+		// The mini player covers the cards as a menu does.
+		app.mouse_under_menu ||= on_mini_player(app, mouse.x, mouse.y)
 		if app.mouse_under_menu {
 			app.mouse = {-1, -1}
 		}
 		renderer_begin(&a.renderer, w, h)
 		gl.ClearColor(0, 0, 0, 1)
 		gl.Clear(gl.COLOR_BUFFER_BIT)
-		switch app.screen {
+		switch showing(app) {
 		case .Browse:
 			draw_browse(app, screen)
 		case .Watch:
@@ -904,7 +928,7 @@ text_size_osd_wait :: proc(app: ^App) -> int {
 // controls to hide, as video players do; moving it brings both back.
 update_cursor :: proc(app: ^App) {
 	hide :=
-		app.screen == .Watch &&
+		showing(app) == .Watch &&
 		!controls_visible(app) &&
 		!on_settings_window(app, app.mouse.x, app.mouse.y) &&
 		in_rect(app.watch.video_rect, app.mouse.x, app.mouse.y)

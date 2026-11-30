@@ -3,8 +3,8 @@ package app
 import "core:strings"
 
 // "Following" stands out from both the stream info bar and a hovered search row.
-FOLLOWING_BUTTON :: Color{0x3a, 0x3a, 0x44, 255}
-FOLLOWING_BUTTON_HOVER :: Color{0x4a, 0x4a, 0x56, 255}
+FOLLOWING_BUTTON := Color{0x3a, 0x3a, 0x44, 255}
+FOLLOWING_BUTTON_HOVER := Color{0x4a, 0x4a, 0x56, 255}
 
 Follow_State :: enum {
 	// Not looked up yet, or signed out: no button.

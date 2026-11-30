@@ -9,8 +9,8 @@ import sdl "vendor:sdl3"
 // for 30 minutes, so the app refuses first.
 CHAT_RATE_LIMIT :: 20
 CHAT_RATE_WINDOW_MS :: 30_000
-INPUT_BACKGROUND :: Color{0x26, 0x26, 0x2c, 255}
-SELECTION_BACKGROUND :: Color{0x91, 0x47, 0xff, 110}
+INPUT_BACKGROUND := Color{0x26, 0x26, 0x2c, 255}
+SELECTION_BACKGROUND := Color{0x91, 0x47, 0xff, 110}
 // The chats never take more of the window than this; with many splits, each gets
 // narrower.
 MAX_CHAT_SHARE :: 0.6
@@ -34,10 +34,10 @@ STREAM_END_POLL_MS :: 50
 STREAM_RETRY_MS :: [?]int{5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000}
 MENU_ITEM_HEIGHT :: 34
 MENU_WIDTH :: 160
-MENU_HOVER :: Color{0x3a, 0x3a, 0x44, 255}
+MENU_HOVER := Color{0x3a, 0x3a, 0x44, 255}
 // The part of the volume bar above 100%.
 VOLUME_BOOST :: Color{0xff, 0x9f, 0x43, 255}
-CHAT_TOGGLE_BACKGROUND :: Color{0x18, 0x18, 0x1b, 220}
+CHAT_TOGGLE_BACKGROUND := Color{0x18, 0x18, 0x1b, 220}
 
 Stream_Status :: enum {
 	// Streamlink is starting, or waiting out pre-roll ads.
@@ -57,6 +57,11 @@ Watch :: struct {
 	// it's running anonymously instead.
 	signed_stream:   bool,
 	new_video_frame: bool,
+	// Playing in the mini player over the browse screen (mini_player.odin), where
+	// it is and its close button (from the last draw).
+	minimized:       bool,
+	mini_rect:       Rect,
+	mini_close:      Rect,
 	show_chat:       bool,
 	// The chats over the video were hidden with C, for this watch
 	// (chat_overlay.odin).
@@ -214,6 +219,7 @@ watch_start :: proc(app: ^App, channel: string, restore := true, info: ^Stream =
 	if app.screen == .Watch {
 		watch_stop(app)
 	}
+	preview_unhover(app)
 	app.session += 1
 	w := &app.watch
 	w^ = {
@@ -536,7 +542,7 @@ controls_click :: proc(app: ^App, x, y: f32) -> bool {
 		return true
 	}
 	if w.back_button.w > 0 && in_rect(w.back_button, x, y) {
-		watch_stop(app)
+		watch_back(app)
 		return true
 	}
 	if w.follow_button.w > 0 && in_rect(w.follow_button, x, y) {
@@ -848,7 +854,7 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 		case focused.searching:
 			search_close(app, focused)
 		case:
-			watch_stop(app)
+			watch_back(app)
 		}
 	case sdl.K_SPACE:
 		player_toggle_pause(&app.player)
@@ -1055,10 +1061,10 @@ watch_right_click :: proc(app: ^App, x, y: f32) {
 
 // Leaves the stream for `login`'s video page.
 watch_open_videos :: proc(app: ^App, login, name: string) {
-	// Copies: they may point into what watch_stop frees.
+	// Copies: they may point into what stopping the stream frees.
 	channel := strings.clone(login, context.temp_allocator)
 	display := strings.clone(name, context.temp_allocator)
-	watch_stop(app)
+	watch_back(app)
 	browse_open_videos(app, channel, display)
 }
 

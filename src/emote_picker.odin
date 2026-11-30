@@ -6,7 +6,7 @@ import sdl "vendor:sdl3"
 
 // How many emotes the picker lists at once.
 PICKER_ROWS :: 6
-PICKER_BACKGROUND :: Color{0x0e, 0x0e, 0x10, 255}
+PICKER_BACKGROUND := Color{0x0e, 0x0e, 0x10, 255}
 // Short, to leave the names room in a narrow chat.
 PICKER_SOURCE_LABELS := [Emote_Source]string {
 	.Channel_7TV  = "7TV",

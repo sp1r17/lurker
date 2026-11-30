@@ -5,8 +5,8 @@ import "core:strings"
 import sdl "vendor:sdl3"
 
 SIGN_IN_CODE_SIZE :: 40
-SIGN_IN_BUTTON :: Color{0x91, 0x47, 0xff, 255}
-SIGN_IN_BUTTON_HOVER :: Color{0x77, 0x2c, 0xe8, 255}
+SIGN_IN_BUTTON := Color{0x91, 0x47, 0xff, 255}
+SIGN_IN_BUTTON_HOVER := Color{0x77, 0x2c, 0xe8, 255}
 
 Sign_In_State :: enum {
 	Idle,

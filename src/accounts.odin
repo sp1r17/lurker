@@ -132,6 +132,6 @@ account_started :: proc(app: ^App) {
 	browse_refresh(app)
 	if app.screen == .Watch && app.watch.channel != "" {
 		// Chat, the stream and EventSub all go by the account.
-		watch_start(app, app.watch.channel)
+		watch_start_over(app, app.watch.channel)
 	}
 }

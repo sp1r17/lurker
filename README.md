@@ -48,6 +48,8 @@ pre-roll or mid-roll ads.
 - Whispers show in the chat you're watching; send one with `/w name message`
 - More than one account: add others in Settings → Account and switch between
   them there
+- Dark or Black (OLED) themes, with a choice of accent colour: purple, blue,
+  green, orange, pink or red
 - Chats saved to log files if you turn it on in Settings: a file per channel per
   day, `[12:34:56] name: message`, in Lurker's data folder (`chat-logs`)
 - Streamer mode hides whispers (until it's off), link previews, your account's
@@ -55,7 +57,11 @@ pre-roll or mid-roll ads.
   is running (not in the Flatpak, which can't see other programs)
 - Hover a stream card for its full title, or an emote or badge for its name
 - Sort streams by viewers, start time, name or category; live cards show how
-  long the stream has been live
+  long the stream has been live, and resting the mouse on one plays it there,
+  muted
+- A mini player: going back from a stream or video keeps it playing in the
+  corner while you browse; click it to go back to it, or its × to stop it
+  (switch it off in Settings)
 - A History tab with the streams, videos and clips you've watched
 - Each channel's past broadcasts, highlights, uploads and clips, with chat replay,
   chapters, seek-bar previews, playback speed, and resuming where you left off

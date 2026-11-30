@@ -29,6 +29,8 @@ Layout :: struct {
 	low_latency: bool,
 	// Not following the watched channel's raids (raid.odin).
 	raids_off:   bool,
+	// Back from a stream stops it, rather than keeping it in the mini player.
+	mini_player_off: bool,
 	// The stream stats show over the video (stream_stats.odin).
 	stats:       bool,
 	// The live chat is held back to match the stream's latency (chat_delay.odin).
@@ -42,6 +44,8 @@ Layout :: struct {
 	video_enhancement: Video_Enhancement,
 	// Not playing the next clip when one ends (vod.odin).
 	next_clip_off: bool,
+	// No stream previews when hovering cards (preview.odin).
+	previews_off:  bool,
 	// Not reporting watch time to Twitch for channel points (points.odin).
 	points_off:  bool,
 	// Loudness evened out between streams, and within one (player_set_normalize).
@@ -100,6 +104,9 @@ Layout :: struct {
 	shortcuts:         [Shortcut_Action]Key_Binding,
 	// Chats saved to log files (chat_logs.odin).
 	chat_logs:         bool,
+	// The colours (theme.odin).
+	theme:             Theme,
+	accent:            Accent,
 }
 
 layout_destroy :: proc(l: ^Layout) {
@@ -158,6 +165,7 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 		quality:     string,
 		low_latency: bool,
 		raids_off:   bool,
+		mini_player_off: bool,
 		stats:       bool,
 		chat_sync:   bool,
 		latency_buffer_ms: int,
@@ -166,6 +174,7 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 		// making the whole file unreadable.
 		video_enhancement: string,
 		next_clip_off: bool,
+		previews_off:  bool,
 		points_off:  bool,
 		normalize_audio: bool,
 		auto_quality_off: bool,
@@ -219,6 +228,8 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 		chat_commands:     []string,
 		shortcuts:         []Saved_Shortcut,
 		chat_logs:         bool,
+		theme:             string,
+		accent:            string,
 	}
 	if json.unmarshal(data, &saved, allocator = context.temp_allocator) != nil {
 		return false
@@ -233,9 +244,11 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 	l.quality = quality_from_label(saved.quality)
 	l.low_latency = saved.low_latency
 	l.raids_off = saved.raids_off
+	l.mini_player_off = saved.mini_player_off
 	l.stats = saved.stats
 	l.chat_sync = saved.chat_sync
 	l.next_clip_off = saved.next_clip_off
+	l.previews_off = saved.previews_off
 	l.points_off = saved.points_off
 	l.normalize_audio = saved.normalize_audio
 	l.auto_quality_off = saved.auto_quality_off
@@ -295,6 +308,8 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 	l.language_hide = saved.language_hide
 	l.streamer_mode = enum_from_name(Streamer_Mode, saved.streamer_mode, Streamer_Mode.Off)
 	l.chat_logs = saved.chat_logs
+	l.theme = enum_from_name(Theme, saved.theme, Theme.Dark)
+	l.accent = enum_from_name(Accent, saved.accent, Accent.Purple)
 	for s in saved.shortcuts {
 		for a in Shortcut_Action {
 			if fmt.tprint(a) == s.action {
@@ -397,12 +412,14 @@ layout_save :: proc(l: ^Layout) {
 		quality:     string,
 		low_latency: bool,
 		raids_off:   bool,
+		mini_player_off: bool,
 		stats:       bool,
 		chat_sync:   bool,
 		latency_buffer_ms: int,
 		max_height:  int,
 		video_enhancement: string,
 		next_clip_off: bool,
+		previews_off:  bool,
 		points_off:  bool,
 		normalize_audio: bool,
 		auto_quality_off: bool,
@@ -454,7 +471,9 @@ layout_save :: proc(l: ^Layout) {
 		chat_commands:     []string,
 		shortcuts:         []Saved_Shortcut,
 		chat_logs:         bool,
-	}{LAYOUT_VERSION, l.splits, l.volume, l.muted, quality_name(l.quality), l.low_latency, l.raids_off, l.stats, l.chat_sync, l.latency_buffer_ms, l.max_height, fmt.tprint(l.video_enhancement), l.next_clip_off, l.points_off, l.normalize_audio, l.auto_quality_off, l.bonus_off, l.drops_off, l.audio_device, l.audio_delay_ms, l.stream_sort, l.start_view, l.hide_chat, l.text_size, l.notifications_off, l.notify_only, l.notify_changes, l.notify_muted[:], l.notify_chosen[:], l.chat.highlights[:], l.chat.ignored[:], l.chat.ignored_phrases[:], saved_nicknames(l.chat.nicknames[:]), saved_highlights(l.chat.people[:]), saved_highlights(l.chat.badges[:]), l.chat.timestamps, l.chat.highlight_staff, l.chat.hide_bots, l.chat.alternate_lines, l.chat.hide_badges, l.chat.highlight_own, l.chat.separators, l.chat.still_emotes, l.chat.chatter_count, l.chat.mention_sound, l.chat.mention_flash, l.chat.pinned_off, l.chat.prediction_off, l.chat.poll_off, l.chat.mod_buttons_off, l.chat.link_previews, l.chat_overlay, fmt.tprint(l.chat_overlay_position), fmt.tprint(l.chat_overlay_size), fmt.tprint(l.chat_overlay_background), l.chat_overlay_box, l.update_checks_off, l.skipped_version, l.language, l.language_hide, fmt.tprint(l.streamer_mode), l.chat.commands[:], saved_shortcuts(l.shortcuts), l.chat_logs}
+		theme:             string,
+		accent:            string,
+	}{LAYOUT_VERSION, l.splits, l.volume, l.muted, quality_name(l.quality), l.low_latency, l.raids_off, l.mini_player_off, l.stats, l.chat_sync, l.latency_buffer_ms, l.max_height, fmt.tprint(l.video_enhancement), l.next_clip_off, l.previews_off, l.points_off, l.normalize_audio, l.auto_quality_off, l.bonus_off, l.drops_off, l.audio_device, l.audio_delay_ms, l.stream_sort, l.start_view, l.hide_chat, l.text_size, l.notifications_off, l.notify_only, l.notify_changes, l.notify_muted[:], l.notify_chosen[:], l.chat.highlights[:], l.chat.ignored[:], l.chat.ignored_phrases[:], saved_nicknames(l.chat.nicknames[:]), saved_highlights(l.chat.people[:]), saved_highlights(l.chat.badges[:]), l.chat.timestamps, l.chat.highlight_staff, l.chat.hide_bots, l.chat.alternate_lines, l.chat.hide_badges, l.chat.highlight_own, l.chat.separators, l.chat.still_emotes, l.chat.chatter_count, l.chat.mention_sound, l.chat.mention_flash, l.chat.pinned_off, l.chat.prediction_off, l.chat.poll_off, l.chat.mod_buttons_off, l.chat.link_previews, l.chat_overlay, fmt.tprint(l.chat_overlay_position), fmt.tprint(l.chat_overlay_size), fmt.tprint(l.chat_overlay_background), l.chat_overlay_box, l.update_checks_off, l.skipped_version, l.language, l.language_hide, fmt.tprint(l.streamer_mode), l.chat.commands[:], saved_shortcuts(l.shortcuts), l.chat_logs, fmt.tprint(l.theme), fmt.tprint(l.accent)}
 	data, err := json.marshal(saved, {pretty = true, use_enum_names = true}, context.temp_allocator)
 	if err != nil {
 		return

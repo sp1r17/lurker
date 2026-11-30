@@ -33,12 +33,12 @@ CATEGORIES_REFRESH_MS :: 5 * 60_000
 // Searching waits for typing to pause this long.
 SEARCH_DELAY_MS :: 300
 
-BROWSE_BACKGROUND :: Color{0x0e, 0x0e, 0x10, 255}
-BROWSE_CARD_HOVER :: Color{0x26, 0x26, 0x2c, 255}
-BROWSE_PLACEHOLDER :: Color{0x1f, 0x1f, 0x23, 255}
+BROWSE_BACKGROUND := Color{0x0e, 0x0e, 0x10, 255}
+BROWSE_CARD_HOVER := Color{0x26, 0x26, 0x2c, 255}
+BROWSE_PLACEHOLDER := Color{0x1f, 0x1f, 0x23, 255}
 BROWSE_TEXT :: Color{0xef, 0xef, 0xf1, 255}
 BROWSE_DIM_TEXT :: Color{0xad, 0xad, 0xb8, 255}
-BROWSE_ACCENT :: Color{0xbf, 0x94, 0xff, 255}
+BROWSE_ACCENT := Color{0xbf, 0x94, 0xff, 255}
 LIVE_RED :: Color{0xeb, 0x04, 0x00, 255}
 // A rerun's dot, where a live stream's is red.
 RERUN_GREY :: Color{0x9a, 0x9a, 0xa2, 255}
@@ -845,7 +845,7 @@ search_open_row :: proc(app: ^App, i: int) {
 		}
 	}
 	browse_search_unfocus(app)
-	watch_start(app, login)
+	watch_open(app, login)
 }
 
 // The channel's display name, with its login after it when they differ by more
@@ -1131,7 +1131,7 @@ browse_click :: proc(app: ^App, x, y: f32) -> bool {
 	case .Following, .Top, .Category:
 		l := browse_list(b, b.view)
 		if i < len(l.streams) {
-			watch_start(app, l.streams[i].user_login, info = &l.streams[i])
+			watch_open(app, l.streams[i].user_login, info = &l.streams[i])
 		} else if offline := i - len(l.streams); b.view == .Following && offline < len(b.offline.channels) {
 			// Offline: its videos (which have a button for its chat).
 			c := b.offline.channels[offline]
@@ -1202,6 +1202,7 @@ draw_browse :: proc(app: ^App, screen: Rect) {
 	content := Rect{0, b.header_h + bar_h, screen.w, screen.h - b.header_h - bar_h}
 	if !app.signed_in {
 		draw_sign_in(app, content)
+		draw_mini_player(app)
 		return
 	}
 	switch b.view {
@@ -1229,6 +1230,8 @@ draw_browse :: proc(app: ^App, screen: Rect) {
 	case .History:
 		draw_history(app, content)
 	}
+	// Over the cards, under the menus.
+	draw_mini_player(app)
 	draw_card_menu(app, screen)
 	draw_language_menu(app, b.language_button, screen)
 }
@@ -1371,13 +1374,17 @@ draw_stream_list :: proc(app: ^App, l: ^Stream_List, content: Rect, empty_messag
 		total_h = pad + offline_y + offline_section_height(app, content.w - 2 * pad) + pad
 	}
 	scroll := &b.scroll[b.view]
-	b.max_scroll[b.view] = max(0, total_h - content.h)
+	b.max_scroll[b.view] = max(0, total_h + mini_player_room(app) - content.h)
 	scroll^ = min(scroll^, b.max_scroll[b.view])
 
 	// The hovered card's title, if it's cut short.
 	tooltip: Rect
 	tooltip_title: string
 	clip_begin(r, content)
+	previewed := false
+	defer if !previewed {
+		preview_unhover(app)
+	}
 	for s, i in l.streams {
 		col := i % columns
 		row := i / columns
@@ -1410,6 +1417,11 @@ draw_stream_list :: proc(app: ^App, l: ^Stream_List, content: Rect, empty_messag
 			draw_image(r, texture, thumb, {255, 255, 255, 90} if grayed else {255, 255, 255, 255})
 		} else {
 			draw_rect(r, thumb, BROWSE_PLACEHOLDER)
+		}
+		// The stream itself, muted, over it, once the mouse rests on the card.
+		if i == b.hovered {
+			previewed = true
+			preview_draw(app, s.user_login, thumb)
 		}
 
 		// Viewer count over the thumbnail's bottom left, with a red live dot.
@@ -1675,7 +1687,7 @@ draw_category_sections :: proc(
 		total_h += lh_text + pad
 	}
 	scroll := &b.scroll[view]
-	b.max_scroll[view] = max(0, total_h - content.h)
+	b.max_scroll[view] = max(0, total_h + mini_player_room(app) - content.h)
 	if b.reveal_selected && selected >= 0 {
 		// Only the search reveals, and it has one section.
 		b.reveal_selected = false
@@ -1777,7 +1789,7 @@ draw_search :: proc(app: ^App, content: Rect) {
 	status_h := lh_text + pad if status != "" else 0
 	total_h := 2 * pad + f32(rows) * (row_h + row_gap) + status_h
 	scroll := &b.scroll[.Search]
-	b.max_scroll[.Search] = max(0, total_h - content.h)
+	b.max_scroll[.Search] = max(0, total_h + mini_player_room(app) - content.h)
 	if b.reveal_selected {
 		b.reveal_selected = false
 		top := pad + f32(b.selected) * (row_h + row_gap)
