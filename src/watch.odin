@@ -102,10 +102,11 @@ Watch :: struct {
 	// (buffering.odin); nil for the saved one.
 	buffering:        Buffering,
 	quality_override: Maybe(Quality),
-	// Until when the notice after a screenshot (S) shows, and whether it was
-	// saved (screenshot.odin).
+	// Until when the notice after a screenshot (S) or clip (V) shows, what it
+	// says (screenshot.odin), and how long the clip is.
 	screenshot_until: int,
-	screenshot_saved: bool,
+	save_result:      Save_Result,
+	clip_seconds:     int,
 	// Where the stream stats end, for the volume bar to go below them; 0 while
 	// they're hidden. Set while drawing.
 	stats_bottom:     f32,
@@ -200,6 +201,12 @@ Watch :: struct {
 	resume_notice:    Rect,
 	videos_button:    Rect,
 	seek_bar:         Rect,
+	// Rewinding the live stream; and the button back to live, from the last draw
+	// (live_rewind.odin).
+	rewind:           Live_Rewind,
+	go_live_button:   Rect,
+	// Catching up after a stall (catch_up.odin).
+	catch_up:         Catch_Up,
 	// The past broadcast's chat, in place of the live chat while it plays.
 	replay:           Chat_Replay,
 	// From the last draw, in pixels: the video, the header button that hides the
@@ -353,6 +360,10 @@ start_stream :: proc(app: ^App, signed: bool) {
 	w.started_at = app.assets.now_ms
 	// Another rendition, or the stream started over: its anchor is taken again.
 	latency_reset(&w.latency)
+	w.rewind = {}
+	w.catch_up = {}
+	// Not the last video's, nor the last stream's if it was catching up.
+	player_set_speed(&app.player, 1)
 	w.retry_at = 0
 	s: Streamlink
 	ok: bool
@@ -454,7 +465,7 @@ on_controls :: proc(app: ^App, x, y: f32) -> bool {
 	if w.follow_button.w > 0 && in_rect(w.follow_button, x, y) {
 		return true
 	}
-	if w.live_button.w > 0 && in_rect(w.live_button, x, y) {
+	if (w.live_button.w > 0 && in_rect(w.live_button, x, y)) || (w.go_live_button.w > 0 && in_rect(w.go_live_button, x, y)) {
 		return true
 	}
 	if w.channel_videos_button.w > 0 && in_rect(w.channel_videos_button, x, y) {
@@ -567,6 +578,7 @@ draw_controls :: proc(app: ^App) {
 	w.stats_item = {}
 	w.streamer_item = {}
 	w.settings_item = {}
+	w.go_live_button = {}
 	if !controls_visible(app) {
 		return
 	}
@@ -595,6 +607,7 @@ draw_controls :: proc(app: ^App) {
 	draw_line(r, ax, ay, ax + arrow / 2, ay + arrow / 2, stroke, BROWSE_TEXT)
 	draw_line(r, ax + arrow / 2, ay + arrow / 2, ax + arrow, ay, stroke, BROWSE_TEXT)
 	draw_vod_seek(app, w.quality_button.x)
+	draw_live_seek(app, w.quality_button.x)
 	if !w.quality_menu {
 		return
 	}
@@ -875,6 +888,8 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 		watch_toggle_stats(app)
 	case sdl.K_S:
 		watch_screenshot(app)
+	case sdl.K_V:
+		watch_save_clip(app)
 	case sdl.K_RETURN, sdl.K_KP_ENTER:
 		if (w.status == .Offline || w.status == .Ended) && w.vod_state == .Found {
 			watch_play_vod(app)

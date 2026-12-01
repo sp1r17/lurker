@@ -72,6 +72,7 @@ layout_saves_its_version_and_reads_back :: proc(t: ^testing.T) {
 	defer layout_destroy(&l)
 	l.volume = 42
 	l.low_latency = true
+	l.catch_up_off = true
 	rule_add(&l.chat.highlights, "giveaway")
 	rule_add(&l.chat.highlights, normalize_phrase("/Clip ?It/i"))
 	highlight_entry_add(&l.chat.people, "alice")
@@ -85,6 +86,14 @@ layout_saves_its_version_and_reads_back :: proc(t: ^testing.T) {
 	defer layout_destroy(&again)
 	testing.expect_value(t, again.volume, 42)
 	testing.expect(t, again.low_latency)
+	// Saved by position: not as its neighbours.
+	testing.expect(t, again.catch_up_off && !again.auto_quality_off && !again.bonus_off)
+	again.catch_up_off = false
+	again.smooth_motion = true
+	layout_save(&again)
+	third := layout_load()
+	defer layout_destroy(&third)
+	testing.expect(t, third.smooth_motion && !third.catch_up_off && !third.bonus_off)
 	testing.expect_value(t, len(again.chat.highlights), 2)
 	// An expression keeps its case, and the colours their names.
 	testing.expect_value(t, again.chat.highlights[1], "/Clip ?It/i")

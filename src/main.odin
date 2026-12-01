@@ -122,6 +122,8 @@ App :: struct {
 	browse:          Browse,
 	sign_in:         Sign_In,
 	watch:           Watch,
+	// Outlives the watch it's of.
+	clip:            Clip,
 	// Bumped whenever a watch starts or stops, so jobs for an old one are ignored.
 	session:         int,
 	// For Chat_Pane.id.
@@ -247,6 +249,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	if !sdl.SetWindowHitTest(window, window_hit_test, &app) {
 		log.warnf("can't make the window draggable: %s", sdl.GetError())
 	}
+	defer delete(app.clip.path)
 	app.client_id = config.client_id
 	app.browse.hovered = -1
 	app.window_focused = true
@@ -345,7 +348,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 		// Wake up for the next animation frame, browse refresh or sign-in poll,
 		// whichever is due first.
 		wait := a.next_frame_ms if a.next_frame_ms >= 0 else -1
-		dues := []int{-1, -1, volume_osd_wait(&app), controls_wait(&app), stream_info_tick(&app), stream_end_tick(&app), stream_retry_tick(&app), text_size_osd_wait(&app), replay_tick(&app), watched_tick(&app), resume_notice_wait(&app), screenshot_notice_wait(&app), buffering_tick(&app), bonus_tick(&app), drops_tick(&app), chat_banner_tick(&app), whispers_tick(&app), streamer_tick(&app), chat_logs_tick(&app), live_poll_tick(&app), update_tick(&app), ping_tick(&app), latency_tick(&app), chat_delay_tick(&app), settings_wait(&app), settings_restart_tick(&app), points_tick(&app), mention_sound_tick(&app)}
+		dues := []int{-1, -1, volume_osd_wait(&app), controls_wait(&app), stream_info_tick(&app), stream_end_tick(&app), stream_retry_tick(&app), text_size_osd_wait(&app), replay_tick(&app), watched_tick(&app), resume_notice_wait(&app), screenshot_notice_wait(&app), live_rewind_tick(&app), smooth_motion_tick(&app), buffering_tick(&app), bonus_tick(&app), drops_tick(&app), chat_banner_tick(&app), whispers_tick(&app), streamer_tick(&app), chat_logs_tick(&app), live_poll_tick(&app), update_tick(&app), ping_tick(&app), latency_tick(&app), chat_delay_tick(&app), settings_wait(&app), settings_restart_tick(&app), points_tick(&app), mention_sound_tick(&app)}
 		if showing(&app) == .Browse {
 			dues[0], dues[1] = browse_tick(&app), sign_in_tick(&app)
 		}
@@ -674,6 +677,9 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		if .Shutdown in events {
 			return false
 		}
+		if .Dumped in events {
+			clip_written(app)
+		}
 		watch_player_events(app, events)
 		redraw^ = true
 	case u32(e.type) == app.player.redraw_event:
@@ -785,6 +791,8 @@ finish_jobs :: proc(app: ^App) {
 			finish_points_job(app, &p)
 		case Screenshot_Job:
 			finish_screenshot_job(app, &p)
+		case Clip_Job:
+			finish_clip_job(app, &p)
 		case Bonus_Job:
 			finish_bonus_job(app, &p)
 		case Drops_Job:

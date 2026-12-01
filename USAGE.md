@@ -18,17 +18,19 @@ With the Flatpak, use `flatpak run io.github.sp1r17.Lurker` in place of `lurker`
 | Space | Pause |
 | M | Mute |
 | Up / Down | Volume |
-| Left / Right | Seek 10 seconds (videos) |
+| Left / Right | Seek 10 seconds, in live streams too |
 | [ / ] | Slower / faster (videos) |
 | , / . | A frame back / on, paused (videos) |
 | Page Up / Page Down | Previous / next chapter |
 | Home | Start a resumed video over |
+| End | Back to live, after rewinding a stream |
 | F | Fullscreen |
 | Double-click the video or the top bar | Fullscreen / back |
 | C | Show or hide chat |
 | O | Chat over the video, or beside it |
 | I | Show or hide the stream stats |
 | S | Screenshot of the video, saved in Pictures/Lurker |
+| V | Save the last minute of a live stream, in Pictures/Lurker |
 | R | Refresh (or start a frozen stream again) |
 | Enter | Chat in the focused split, or play an offline channel's last broadcast |
 | Ctrl+T / Ctrl+W | Open / close a chat split |

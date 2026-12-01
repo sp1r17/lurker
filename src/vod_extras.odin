@@ -198,7 +198,7 @@ vod_extras_clear :: proc(app: ^App) {
 // Sets the playback speed, one of VOD_SPEEDS.
 vod_set_speed :: proc(app: ^App, speed: f64) {
 	app.watch.speed = speed
-	player_command(&app.player, {"set", "speed", fmt.ctprintf("%.2f", speed)})
+	player_set_speed(&app.player, speed)
 	app.watch.controls_until = app.assets.now_ms + CONTROLS_MS
 }
 
