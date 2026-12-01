@@ -212,6 +212,9 @@ Watch :: struct {
 	// From the last draw, in pixels: the video, the header button that hides the
 	// chats, and the tab that shows them again (zero size when not shown).
 	video_rect:      Rect,
+	// The stream's own picture: all of that, unless there are others beside it
+	// (multi.odin).
+	main_rect:       Rect,
 	hide_button:     Rect,
 	show_tab:        Rect,
 }
@@ -275,6 +278,7 @@ watch_stop :: proc(app: ^App) {
 	w := &app.watch
 	watched_note(app)
 	watch_eventsub_stop(app)
+	multi_stop(app)
 	player_command(&app.player, {"stop"})
 	streamlink_stop(&w.streamlink)
 	// So the next channel doesn't start on this one's last frame.
@@ -1137,19 +1141,22 @@ watch_prepare :: proc(app: ^App, screen: Rect) {
 	}
 
 	// A resize draws the frame again at the new size.
-	video_size := [2]i32{i32(w.video_rect.w), i32(w.video_rect.h)}
+	w.main_rect = multi_layout(&app.multi, w.video_rect)
+	video_size := [2]i32{i32(w.main_rect.w), i32(w.main_rect.h)}
 	if video_size != app.player.target_size {
 		player_resize(&app.player, video_size)
 	} else if w.new_video_frame {
 		player_render(&app.player)
 	}
 	w.new_video_frame = false
+	multi_prepare(app)
 }
 
 draw_watch :: proc(app: ^App) {
 	a := &app.assets
 	w := &app.watch
 	video := w.video_rect
+	picture := w.main_rect
 	text_size := BROWSE_CARD_TEXT_SIZE * app.scale
 	// The video's buttons don't light up under the chats over it, which take the
 	// clicks there (watch_click).
@@ -1160,18 +1167,18 @@ draw_watch :: proc(app: ^App) {
 	switch w.status {
 	case .Playing:
 		if quality_playing(watch_quality(app), w.qualities).kind == .Audio {
-			draw_centered(&a.renderer, .Regular, text_size, video, fmt.tprintf("Audio only · %s", w.channel), BROWSE_DIM_TEXT)
+			draw_centered(&a.renderer, .Regular, text_size, picture, fmt.tprintf("Audio only · %s", w.channel), BROWSE_DIM_TEXT)
 		} else {
-			draw_image(&a.renderer, app.player.texture, video)
+			draw_image(&a.renderer, app.player.texture, picture)
 		}
 	case .Starting:
 		if w.retrying {
-			draw_centered(&a.renderer, .Regular, text_size, video, "The stream has ended. Checking whether it's back...", BROWSE_DIM_TEXT)
-			draw_vod_offer(app, video)
+			draw_centered(&a.renderer, .Regular, text_size, picture, "The stream has ended. Checking whether it's back...", BROWSE_DIM_TEXT)
+			draw_vod_offer(app, picture)
 			break
 		}
 		loading := fmt.tprintf("Loading the %s...", strings.to_lower(VIDEO_KIND_NAMES[w.vod.kind], context.temp_allocator)) if w.playing_vod else fmt.tprintf("Loading %s...", w.channel)
-		draw_centered(&a.renderer, .Regular, text_size, video, loading, BROWSE_DIM_TEXT)
+		draw_centered(&a.renderer, .Regular, text_size, picture, loading, BROWSE_DIM_TEXT)
 	case .Ended:
 		ended := "The stream has ended. Esc to go back."
 		switch {
@@ -1180,14 +1187,15 @@ draw_watch :: proc(app: ^App) {
 		case w.retry_at != 0:
 			ended = "The stream has ended. Lurker will play it if it comes back."
 		}
-		draw_centered(&a.renderer, .Regular, text_size, video, ended, BROWSE_DIM_TEXT)
-		draw_vod_offer(app, video)
+		draw_centered(&a.renderer, .Regular, text_size, picture, ended, BROWSE_DIM_TEXT)
+		draw_vod_offer(app, picture)
 	case .Offline:
-		draw_centered(&a.renderer, .Regular, text_size, video, fmt.tprintf("%s is offline. Esc to go back.", w.channel), BROWSE_DIM_TEXT)
-		draw_vod_offer(app, video)
+		draw_centered(&a.renderer, .Regular, text_size, picture, fmt.tprintf("%s is offline. Esc to go back.", w.channel), BROWSE_DIM_TEXT)
+		draw_vod_offer(app, picture)
 	case .Failed:
-		draw_centered(&a.renderer, .Regular, text_size, video, "Couldn't load the stream. Esc to go back.", BROWSE_DIM_TEXT)
+		draw_centered(&a.renderer, .Regular, text_size, picture, "Couldn't load the stream. Esc to go back.", BROWSE_DIM_TEXT)
 	}
+	draw_extras(app)
 	r := &a.renderer
 	scale := app.scale
 	if w.status != .Offline && w.status != .Ended && !w.retrying {
