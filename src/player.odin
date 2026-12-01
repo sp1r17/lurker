@@ -251,6 +251,10 @@ LOW_LATENCY_BUFFERS :: [?]int{0, 2000, 3000, 4000}
 LIVE_BACK_BYTES :: 100 * 1024 * 1024
 LIVE_AHEAD_BYTES :: 200 * 1024 * 1024
 
+// As those, for each of the extra streams (multi.odin), which can't be rewound.
+EXTRA_BACK_BYTES :: 16 * 1024 * 1024
+EXTRA_AHEAD_BYTES :: 50 * 1024 * 1024
+
 // What mpv does to the picture (Layout.video_enhancement).
 Video_Enhancement :: enum {
 	Off,
@@ -300,6 +304,13 @@ player_load :: proc(p: ^Player, url: string, low_latency := false, buffer_ms := 
 		append(&options, v)
 	}
 	load_with_options(p, url, options[:])
+}
+
+// Plays live stream `url` beside another (multi.odin), keeping less of it.
+player_load_extra :: proc(p: ^Player, url: string) {
+	stats_reset(&p.stats)
+	limits := fmt.tprintf("demuxer-max-back-bytes=%d,demuxer-max-bytes=%d,demuxer-donate-buffer=no", EXTRA_BACK_BYTES, EXTRA_AHEAD_BYTES)
+	load_with_options(p, url, {limits, "ytdl=no"})
 }
 
 // Plays `url` to be looked at only (a preview): no audio track decoded at all,
@@ -412,6 +423,17 @@ player_set_short_buffer :: proc(p: ^Player, short: bool) {
 		player_command(p, {"set", "pulse-buffer", PULSE_BUFFER_SHORT if short else PULSE_BUFFER})
 		player_command(p, {"ao-reload"})
 	}
+}
+
+// Readies a player for a stream beside the one being watched (multi.odin):
+// playing, at normal speed, unheard, and timed as mpv does by default.
+player_set_behind :: proc(p: ^Player) {
+	player_command(p, {"set", "mute", "yes"})
+	p.stepping = false
+	player_command(p, {"set", "pause", "no"})
+	player_set_speed(p, 1)
+	player_set_smooth(p, 0)
+	player_set_short_buffer(p, false)
 }
 
 // Pauses, or plays on.

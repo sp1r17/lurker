@@ -134,6 +134,8 @@ App :: struct {
 	eventsub_event:  u32,
 	// The stream previewed under the mouse while browsing (preview.odin).
 	preview:         Preview,
+	// The streams beside the one being watched (multi.odin).
+	multi:           Multi,
 	// Chat lines waiting to be written to log files (chat_logs.odin).
 	chat_logs:       Chat_Logs,
 	// The action Settings → Shortcuts is waiting for a key for (bindings.odin).
@@ -265,6 +267,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	defer player_destroy(&app.player)
 	// Before the window's GL context goes, as the player's does.
 	defer preview_destroy(&app.preview)
+	defer multi_destroy(&app.multi)
 
 	defer images_destroy(&a.images)
 	defer emotes_destroy(&a.emotes)
@@ -295,10 +298,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 
 	app.layout = layout_load()
 	app.assets.rules = &app.layout.chat
-	apply_volume(&app)
-	player_set_normalize(&app.player, app.layout.normalize_audio)
-	player_set_audio_device(&app.player, app.layout.audio_device)
-	player_set_audio_delay(&app.player, app.layout.audio_delay_ms)
+	apply_sound(&app)
 	a.renderer.text_scale = f32(app.layout.text_size) / 100
 	apply_theme(app.layout.theme, app.layout.accent)
 	defer layout_destroy(&app.layout)
@@ -348,7 +348,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 		// Wake up for the next animation frame, browse refresh or sign-in poll,
 		// whichever is due first.
 		wait := a.next_frame_ms if a.next_frame_ms >= 0 else -1
-		dues := []int{-1, -1, volume_osd_wait(&app), controls_wait(&app), stream_info_tick(&app), stream_end_tick(&app), stream_retry_tick(&app), text_size_osd_wait(&app), replay_tick(&app), watched_tick(&app), resume_notice_wait(&app), screenshot_notice_wait(&app), live_rewind_tick(&app), smooth_motion_tick(&app), buffering_tick(&app), bonus_tick(&app), drops_tick(&app), chat_banner_tick(&app), whispers_tick(&app), streamer_tick(&app), chat_logs_tick(&app), live_poll_tick(&app), update_tick(&app), ping_tick(&app), latency_tick(&app), chat_delay_tick(&app), settings_wait(&app), settings_restart_tick(&app), points_tick(&app), mention_sound_tick(&app)}
+		dues := []int{-1, -1, volume_osd_wait(&app), controls_wait(&app), stream_info_tick(&app), stream_end_tick(&app), multi_tick(&app), multi_spare_tick(&app), stream_retry_tick(&app), text_size_osd_wait(&app), replay_tick(&app), watched_tick(&app), resume_notice_wait(&app), screenshot_notice_wait(&app), live_rewind_tick(&app), smooth_motion_tick(&app), buffering_tick(&app), bonus_tick(&app), drops_tick(&app), chat_banner_tick(&app), whispers_tick(&app), streamer_tick(&app), chat_logs_tick(&app), live_poll_tick(&app), update_tick(&app), ping_tick(&app), latency_tick(&app), chat_delay_tick(&app), settings_wait(&app), settings_restart_tick(&app), points_tick(&app), mention_sound_tick(&app)}
 		if showing(&app) == .Browse {
 			dues[0], dues[1] = browse_tick(&app), sign_in_tick(&app)
 		}
@@ -672,6 +672,7 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		if preview_frame(app) {
 			redraw^ = true
 		}
+	case multi_event(app, u32(e.type), redraw):
 	case u32(e.type) == app.player.events_event:
 		events := player_handle_events(&app.player)
 		if .Shutdown in events {
@@ -897,6 +898,7 @@ draw :: proc(app: ^App) {
 	}
 	sdl.GL_SwapWindow(app.window)
 	player_report_swap(&app.player)
+	multi_report_swap(&app.multi)
 	update_cursor(app)
 	images_evict(&a.images, a.now_ms)
 }

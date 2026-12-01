@@ -69,6 +69,7 @@ watch_minimize :: proc(app: ^App) {
 		return
 	}
 	w.minimized = true
+	multi_suspend(app)
 	w.quality_menu = false
 	w.chapter_menu = false
 	w.overlay_drag = {}
@@ -87,6 +88,7 @@ watch_restore :: proc(app: ^App) {
 		return
 	}
 	w.minimized = false
+	multi_resume(app)
 	// Nothing on the browse screen keeps the keys, or stays open behind.
 	browse_search_unfocus(app)
 	settings_unfocus(app)

@@ -133,6 +133,8 @@ Watch :: struct {
 	started_blind:    bool,
 	// From the last draw, in pixels (zero size when hidden).
 	quality_button:   Rect,
+	// The layout of several streams (multi.odin).
+	view_button:      Rect,
 	// The quality menu's choices (quality_choices) and where each was drawn.
 	quality_choices:  [MAX_RENDITIONS + 2]Quality,
 	quality_items:    [MAX_RENDITIONS + 2]Rect,
@@ -212,6 +214,12 @@ Watch :: struct {
 	// From the last draw, in pixels: the video, the header button that hides the
 	// chats, and the tab that shows them again (zero size when not shown).
 	video_rect:      Rect,
+	// The stream's own picture: all of that, unless there are others beside it
+	// (multi.odin).
+	main_rect:       Rect,
+	// The stream was started as the one being watched, rather than beside it: in
+	// the quality picked, and kept for rewinding.
+	full:            bool,
 	hide_button:     Rect,
 	show_tab:        Rect,
 }
@@ -229,13 +237,7 @@ watch_start :: proc(app: ^App, channel: string, restore := true, info: ^Stream =
 	preview_unhover(app)
 	app.session += 1
 	w := &app.watch
-	w^ = {
-		channel   = strings.clone(channel),
-		status    = .Starting,
-		show_chat = !app.layout.hide_chat,
-		speed     = 1,
-		watching_since = app.assets.now_ms,
-	}
+	w^ = watch_new(app, channel)
 	if info != nil {
 		watch_set_info(app, info^)
 		// Just fetched by the browse screen: the next lookup can wait.
@@ -249,6 +251,24 @@ watch_start :: proc(app: ^App, channel: string, restore := true, info: ^Stream =
 		}
 		history_add(&app.history, entry)
 	}
+	watch_join(app, restore)
+}
+
+// A watch of `channel`, with nothing started.
+watch_new :: proc(app: ^App, channel: string) -> Watch {
+	return {
+		channel        = strings.clone(channel),
+		status         = .Starting,
+		show_chat      = !app.layout.hide_chat,
+		speed          = 1,
+		watching_since = app.assets.now_ms,
+	}
+}
+
+// Everything about the watched channel besides its stream: its chat, with the
+// splits last open with it if `restore`, whether it's followed, and raids.
+watch_join :: proc(app: ^App, restore: bool) {
+	w := &app.watch
 	follow_lookup(app)
 	p := pane_new(app)
 	pane_join(app, p, w.channel)
@@ -274,11 +294,21 @@ watch_add_split :: proc(app: ^App, channel: string) {
 watch_stop :: proc(app: ^App) {
 	w := &app.watch
 	watched_note(app)
-	watch_eventsub_stop(app)
+	multi_stop(app)
 	player_command(&app.player, {"stop"})
 	streamlink_stop(&w.streamlink)
 	// So the next channel doesn't start on this one's last frame.
 	player_clear(&app.player)
+	watch_leave(app)
+	set_title(app, "")
+	app.screen = .Browse
+}
+
+// Closes everything about the watched channel besides its stream (watch_join),
+// and forgets it. Jobs started for it are ignored when they finish.
+watch_leave :: proc(app: ^App) {
+	w := &app.watch
+	watch_eventsub_stop(app)
 	user_card_close(app)
 	message_menu_close(&w.message_menu)
 	box_unfocus(app)
@@ -302,8 +332,6 @@ watch_stop :: proc(app: ^App) {
 	delete(w.chapter_items)
 	w^ = {}
 	app.session += 1
-	set_title(app, "")
-	app.screen = .Browse
 }
 
 // Adds a split that asks which channel to join.
@@ -380,6 +408,7 @@ start_stream :: proc(app: ^App, signed: bool) {
 		return
 	}
 	w.streamlink = s
+	w.full = true
 	player_load(&app.player, streamlink_url(&w.streamlink), l.low_latency, l.latency_buffer_ms, l.video_enhancement)
 }
 
@@ -454,6 +483,9 @@ controls_wait :: proc(app: ^App) -> int {
 on_controls :: proc(app: ^App, x, y: f32) -> bool {
 	w := &app.watch
 	if on_settings_window(app, x, y) {
+		return true
+	}
+	if on_extra(app, x, y) || (w.view_button.w > 0 && in_rect(w.view_button, x, y)) {
 		return true
 	}
 	if w.quality_button.w > 0 && in_rect(w.quality_button, x, y) {
@@ -552,6 +584,11 @@ controls_click :: proc(app: ^App, x, y: f32) -> bool {
 		w.quality_menu = !w.quality_menu
 		return true
 	}
+	if w.view_button.w > 0 && in_rect(w.view_button, x, y) {
+		w.quality_menu = false
+		multi_next_view(app)
+		return true
+	}
 	if w.back_button.w > 0 && in_rect(w.back_button, x, y) {
 		watch_back(app)
 		return true
@@ -572,6 +609,7 @@ controls_click :: proc(app: ^App, x, y: f32) -> bool {
 draw_controls :: proc(app: ^App) {
 	w := &app.watch
 	w.quality_button = {}
+	w.view_button = {}
 	w.quality_items = {}
 	w.latency_item = {}
 	w.raids_item = {}
@@ -606,8 +644,17 @@ draw_controls :: proc(app: ^App) {
 	stroke := max(1.5, 2 * scale * r.text_scale)
 	draw_line(r, ax, ay, ax + arrow / 2, ay + arrow / 2, stroke, BROWSE_TEXT)
 	draw_line(r, ax + arrow / 2, ay + arrow / 2, ax + arrow, ay, stroke, BROWSE_TEXT)
-	draw_vod_seek(app, w.quality_button.x)
-	draw_live_seek(app, w.quality_button.x)
+	right := w.quality_button.x
+	if multi_count(&app.multi) > 0 {
+		view := "Grid" if app.layout.multi_view == .Grid else "One large"
+		view_w := text_width(r, .Bold, size, view) + 2 * pad
+		w.view_button = {right - 8 * scale - view_w, b.y, view_w, b.h}
+		draw_rect(r, w.view_button, MENU_HOVER if in_rect(w.view_button, app.mouse.x, app.mouse.y) else CHAT_TOGGLE_BACKGROUND)
+		draw_centered(r, .Bold, size, w.view_button, view, BROWSE_TEXT)
+		right = w.view_button.x
+	}
+	draw_vod_seek(app, right)
+	draw_live_seek(app, right)
 	if !w.quality_menu {
 		return
 	}
@@ -890,6 +937,8 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 		watch_screenshot(app)
 	case sdl.K_V:
 		watch_save_clip(app)
+	case sdl.K_G:
+		multi_next_view(app)
 	case sdl.K_RETURN, sdl.K_KP_ENTER:
 		if (w.status == .Offline || w.status == .Ended) && w.vod_state == .Found {
 			watch_play_vod(app)
@@ -911,6 +960,15 @@ set_volume :: proc(app: ^App, volume: int, muted: bool) {
 	apply_volume(app)
 	app.watch.volume_osd_until = app.assets.now_ms + VOLUME_OSD_MS
 	layout_save(l)
+}
+
+// Tells mpv everything saved about the sound, as for a player that's now the one
+// heard.
+apply_sound :: proc(app: ^App) {
+	player_set_normalize(&app.player, app.layout.normalize_audio)
+	player_set_audio_device(&app.player, app.layout.audio_device)
+	player_set_audio_delay(&app.player, app.layout.audio_delay_ms)
+	apply_volume(app)
 }
 
 // Tells mpv the saved volume and mute.
@@ -1040,6 +1098,9 @@ watch_click :: proc(app: ^App, x, y: f32) {
 		watch_toggle_chats(app, true)
 		return
 	}
+	if !on_chat_overlay(app, x, y) && multi_click(app, x, y) {
+		return
+	}
 	p, i := pane_at(app, x, y)
 	for other in w.panes {
 		if other != p {
@@ -1137,19 +1198,22 @@ watch_prepare :: proc(app: ^App, screen: Rect) {
 	}
 
 	// A resize draws the frame again at the new size.
-	video_size := [2]i32{i32(w.video_rect.w), i32(w.video_rect.h)}
+	w.main_rect = multi_layout(&app.multi, app.layout.multi_view, w.video_rect)
+	video_size := [2]i32{i32(w.main_rect.w), i32(w.main_rect.h)}
 	if video_size != app.player.target_size {
 		player_resize(&app.player, video_size)
 	} else if w.new_video_frame {
 		player_render(&app.player)
 	}
 	w.new_video_frame = false
+	multi_prepare(app)
 }
 
 draw_watch :: proc(app: ^App) {
 	a := &app.assets
 	w := &app.watch
 	video := w.video_rect
+	picture := w.main_rect
 	text_size := BROWSE_CARD_TEXT_SIZE * app.scale
 	// The video's buttons don't light up under the chats over it, which take the
 	// clicks there (watch_click).
@@ -1160,18 +1224,18 @@ draw_watch :: proc(app: ^App) {
 	switch w.status {
 	case .Playing:
 		if quality_playing(watch_quality(app), w.qualities).kind == .Audio {
-			draw_centered(&a.renderer, .Regular, text_size, video, fmt.tprintf("Audio only · %s", w.channel), BROWSE_DIM_TEXT)
+			draw_centered(&a.renderer, .Regular, text_size, picture, fmt.tprintf("Audio only · %s", w.channel), BROWSE_DIM_TEXT)
 		} else {
-			draw_image(&a.renderer, app.player.texture, video)
+			draw_image(&a.renderer, app.player.texture, picture)
 		}
 	case .Starting:
 		if w.retrying {
-			draw_centered(&a.renderer, .Regular, text_size, video, "The stream has ended. Checking whether it's back...", BROWSE_DIM_TEXT)
-			draw_vod_offer(app, video)
+			draw_centered(&a.renderer, .Regular, text_size, picture, "The stream has ended. Checking whether it's back...", BROWSE_DIM_TEXT)
+			draw_vod_offer(app, picture)
 			break
 		}
 		loading := fmt.tprintf("Loading the %s...", strings.to_lower(VIDEO_KIND_NAMES[w.vod.kind], context.temp_allocator)) if w.playing_vod else fmt.tprintf("Loading %s...", w.channel)
-		draw_centered(&a.renderer, .Regular, text_size, video, loading, BROWSE_DIM_TEXT)
+		draw_centered(&a.renderer, .Regular, text_size, picture, loading, BROWSE_DIM_TEXT)
 	case .Ended:
 		ended := "The stream has ended. Esc to go back."
 		switch {
@@ -1180,14 +1244,15 @@ draw_watch :: proc(app: ^App) {
 		case w.retry_at != 0:
 			ended = "The stream has ended. Lurker will play it if it comes back."
 		}
-		draw_centered(&a.renderer, .Regular, text_size, video, ended, BROWSE_DIM_TEXT)
-		draw_vod_offer(app, video)
+		draw_centered(&a.renderer, .Regular, text_size, picture, ended, BROWSE_DIM_TEXT)
+		draw_vod_offer(app, picture)
 	case .Offline:
-		draw_centered(&a.renderer, .Regular, text_size, video, fmt.tprintf("%s is offline. Esc to go back.", w.channel), BROWSE_DIM_TEXT)
-		draw_vod_offer(app, video)
+		draw_centered(&a.renderer, .Regular, text_size, picture, fmt.tprintf("%s is offline. Esc to go back.", w.channel), BROWSE_DIM_TEXT)
+		draw_vod_offer(app, picture)
 	case .Failed:
-		draw_centered(&a.renderer, .Regular, text_size, video, "Couldn't load the stream. Esc to go back.", BROWSE_DIM_TEXT)
+		draw_centered(&a.renderer, .Regular, text_size, picture, "Couldn't load the stream. Esc to go back.", BROWSE_DIM_TEXT)
 	}
+	draw_extras(app)
 	r := &a.renderer
 	scale := app.scale
 	if w.status != .Offline && w.status != .Ended && !w.retrying {
