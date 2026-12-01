@@ -1173,7 +1173,7 @@ watch_prepare :: proc(app: ^App, screen: Rect) {
 	}
 
 	// A resize draws the frame again at the new size.
-	w.main_rect = multi_layout(&app.multi, w.video_rect)
+	w.main_rect = multi_layout(&app.multi, app.layout.multi_view, w.video_rect)
 	video_size := [2]i32{i32(w.main_rect.w), i32(w.main_rect.h)}
 	if video_size != app.player.target_size {
 		player_resize(&app.player, video_size)

@@ -1,6 +1,7 @@
 package app
 
 import "core:log"
+import "core:math"
 import "core:strings"
 
 // Multistream: up to MAX_EXTRAS live streams beside the one being watched, each
@@ -31,6 +32,17 @@ SPARE_RETRY_MS :: 30_000
 SPARE_START_MS :: 60_000
 // How often the spare is checked on.
 SPARE_CHECK_MS :: 500
+
+// How the streams are laid out (Layout.multi_view).
+Multi_View :: enum {
+	// All the same size.
+	Grid,
+	// The one being watched large, the others in a column at its right.
+	Large,
+}
+
+// The most of the width that column takes.
+MULTI_COLUMN_SHARE :: 0.25
 
 Extra_Stream :: struct {
 	// Made on first use, and kept for the next stream here.
@@ -241,6 +253,15 @@ multi_switch :: proc(app: ^App, x: ^Extra_Stream) -> bool {
 		vod_lookup(app)
 	}
 	return true
+}
+
+// Changes how the streams are laid out, and remembers it.
+multi_set_view :: proc(app: ^App, view: Multi_View) {
+	if view == app.layout.multi_view {
+		return
+	}
+	app.layout.multi_view = view
+	layout_save(&app.layout)
 }
 
 // Now, as Watch.started_at, but never the one it or the channel points have.
@@ -528,21 +549,39 @@ multi_tick :: proc(app: ^App) -> (wait_ms: int) {
 	return
 }
 
-// Where `n` streams go in `area`, the one being watched first: two side by side,
-// three or four in two rows.
-multi_grid :: proc(area: Rect, n: int) -> (rects: [MAX_EXTRAS + 1]Rect) {
-	columns := 1 if n <= 1 else 2
-	rows := 1 if n <= 2 else 2
-	w, h := area.w / f32(columns), area.h / f32(rows)
-	for i in 0 ..< min(n, len(rects)) {
-		rects[i] = {area.x + f32(i % columns) * w, area.y + f32(i / columns) * h, w, h}
+// Where `count` streams go in `area`, the one being watched first, in whole pixels
+// as mpv draws them. In a grid, two are side by side, and three or four in two
+// rows. In a column, the others are 16:9 and as large however many there are,
+// so none changes size as more are added.
+multi_rects :: proc(view: Multi_View, area: Rect, count: int) -> (rects: [MAX_EXTRAS + 1]Rect) {
+	n := min(count, len(rects))
+	if n <= 1 {
+		rects[0] = area
+		return
+	}
+	switch view {
+	case .Grid:
+		rows := 1 if n <= 2 else 2
+		w, h := math.floor(area.w / 2), math.floor(area.h / f32(rows))
+		for i in 0 ..< n {
+			rects[i] = {area.x + f32(i % 2) * w, area.y + f32(i / 2) * h, w, h}
+		}
+	case .Large:
+		// All of them fit, however wide and short the area is.
+		w := math.floor(min(area.w * MULTI_COLUMN_SHARE, area.h / MAX_EXTRAS * 16 / 9))
+		h := math.floor(w * 9 / 16)
+		rects[0] = {area.x, area.y, area.w - w, area.h}
+		top := area.y + math.floor((area.h - h * f32(n - 1)) / 2)
+		for i in 1 ..< n {
+			rects[i] = {area.x + area.w - w, top + f32(i - 1) * h, w, h}
+		}
 	}
 	return
 }
 
 // Lays out the streams in `area`, and returns where the one being watched goes.
-multi_layout :: proc(m: ^Multi, area: Rect) -> (main: Rect) {
-	rects := multi_grid(area, 1 + multi_count(m))
+multi_layout :: proc(m: ^Multi, view: Multi_View, area: Rect) -> (main: Rect) {
+	rects := multi_rects(view, area, 1 + multi_count(m))
 	next := 1
 	for &x in m.extras {
 		x.rect = {}

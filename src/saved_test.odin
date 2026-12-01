@@ -94,6 +94,14 @@ layout_saves_its_version_and_reads_back :: proc(t: ^testing.T) {
 	third := layout_load()
 	defer layout_destroy(&third)
 	testing.expect(t, third.smooth_motion && !third.catch_up_off && !third.bonus_off)
+	testing.expect_value(t, third.multi_view, Multi_View.Grid)
+	third.theme, third.accent, third.multi_view = .Black, .Green, .Large
+	layout_save(&third)
+	fourth := layout_load()
+	defer layout_destroy(&fourth)
+	testing.expect_value(t, fourth.theme, Theme.Black)
+	testing.expect_value(t, fourth.accent, Accent.Green)
+	testing.expect_value(t, fourth.multi_view, Multi_View.Large)
 	testing.expect_value(t, len(again.chat.highlights), 2)
 	// An expression keeps its case, and the colours their names.
 	testing.expect_value(t, again.chat.highlights[1], "/Clip ?It/i")

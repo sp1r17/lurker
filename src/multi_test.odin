@@ -31,16 +31,16 @@ a_stream_is_only_added_beside_a_live_one :: proc(t: ^testing.T) {
 @(test)
 streams_fill_the_video_without_overlapping :: proc(t: ^testing.T) {
 	area := Rect{10, 20, 1600, 900}
-	testing.expect_value(t, multi_grid(area, 1)[0], area)
-	two := multi_grid(area, 2)
+	testing.expect_value(t, multi_rects(.Grid, area, 1)[0], area)
+	two := multi_rects(.Grid, area, 2)
 	testing.expect_value(t, two[0], Rect{10, 20, 800, 900})
 	testing.expect_value(t, two[1], Rect{810, 20, 800, 900})
-	four := multi_grid(area, 4)
+	four := multi_rects(.Grid, area, 4)
 	testing.expect_value(t, four[0], Rect{10, 20, 800, 450})
 	testing.expect_value(t, four[1], Rect{810, 20, 800, 450})
 	testing.expect_value(t, four[2], Rect{10, 470, 800, 450})
 	testing.expect_value(t, four[3], Rect{810, 470, 800, 450})
-	testing.expect_value(t, multi_grid(area, 3)[3], Rect{})
+	testing.expect_value(t, multi_rects(.Grid, area, 3)[3], Rect{})
 }
 
 @(test)
@@ -48,11 +48,11 @@ a_freed_place_leaves_no_gap :: proc(t: ^testing.T) {
 	m := new(Multi)
 	defer free(m)
 	area := Rect{0, 0, 1600, 900}
-	testing.expect_value(t, multi_layout(m, area), area)
+	testing.expect_value(t, multi_layout(m, .Grid, area), area)
 	// The first place is free: the second's stream goes right beside the main one.
 	m.extras[1].channel = "b"
 	m.extras[0].rect = {1, 1, 1, 1}
-	testing.expect_value(t, multi_layout(m, area), Rect{0, 0, 800, 900})
+	testing.expect_value(t, multi_layout(m, .Grid, area), Rect{0, 0, 800, 900})
 	testing.expect_value(t, m.extras[0].rect, Rect{})
 	testing.expect_value(t, m.extras[1].rect, Rect{800, 0, 800, 900})
 }
@@ -109,4 +109,44 @@ each_stream_has_its_own_start :: proc(t: ^testing.T) {
 	app.watch.started_at = 5000
 	app.points.started_at = 5001
 	testing.expect_value(t, stream_started_now(app), 5002)
+}
+
+@(test)
+the_large_stream_leaves_room_for_a_column :: proc(t: ^testing.T) {
+	area := Rect{10, 20, 1600, 900}
+	testing.expect_value(t, multi_rects(.Large, area, 1)[0], area)
+	two := multi_rects(.Large, area, 2)
+	testing.expect_value(t, two[0], Rect{10, 20, 1200, 900})
+	testing.expect_value(t, two[1], Rect{1210, 20 + 337, 400, 225})
+	four := multi_rects(.Large, area, 4)
+	// Nothing changes size as more are added.
+	testing.expect_value(t, four[0], two[0])
+	testing.expect_value(t, four[1], Rect{1210, 20 + 112, 400, 225})
+	testing.expect_value(t, four[3], Rect{1210, 20 + 112 + 450, 400, 225})
+}
+
+@(test)
+every_layout_fits_every_window :: proc(t: ^testing.T) {
+	inside :: proc(a, b: Rect) -> bool {
+		return a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h
+	}
+	overlap :: proc(a, b: Rect) -> bool {
+		return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+	}
+	// Ordinary, wide and short, tall and narrow, and odd sizes.
+	for area in ([]Rect{{0, 0, 2560, 1440}, {0, 0, 3440, 600}, {0, 0, 500, 1300}, {3, 5, 1337, 751}}) {
+		for view in Multi_View {
+			for n in 2 ..= MAX_EXTRAS + 1 {
+				rects := multi_rects(view, area, n)
+				for i in 0 ..< n {
+					r := rects[i]
+					testing.expectf(t, r.w >= 1 && r.h >= 1 && inside(r, area), "%v of %d in %v: %v", view, n, area, r)
+					testing.expectf(t, r.w == f32(int(r.w)) && r.h == f32(int(r.h)), "%v: %v isn't in whole pixels", view, r)
+					for j in 0 ..< i {
+						testing.expectf(t, !overlap(r, rects[j]), "%v of %d in %v: %v and %v overlap", view, n, area, r, rects[j])
+					}
+				}
+			}
+		}
+	}
 }
