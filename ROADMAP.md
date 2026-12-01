@@ -1,6 +1,6 @@
 # Roadmap to 1.0
 
-Lurker 0.13.0 covers almost everything people do on Twitch as viewers: browsing,
+Lurker 0.14.0 covers almost everything people do on Twitch as viewers: browsing,
 live streams, past broadcasts and clips, chat with third-party emotes, and basic
 moderation. Lurker is for Twitch only. Every feature planned for 1.0 lands
 before it, since 1.0 starts with a feature freeze; after that, 1.0 is about being
@@ -85,9 +85,17 @@ README, and rely on.
 - More than one account, streamer mode, changing keyboard shortcuts, and reruns
   marked on stream cards
 
-## 0.14: Multistream and buffered mode
+## 0.14: Multistream and buffered mode (released)
 
-Left over from 0.13:
+- Multistream: up to four live streams at once, in a grid or one large with the
+  others small, choosing which one is heard
+- Rewinding live streams, and saving the last minute to a file
+- Catching up after a stall by playing slightly faster, smooth motion on high
+  refresh rate screens, and fewer pauses as live streams start
+
+## Before 1.0
+
+Left over from 0.14:
 
 - Sign the Windows installer and executable, through SignPath Foundation's free
   signing for open-source projects
@@ -97,15 +105,6 @@ Left over from 0.13:
 - See working live what couldn't be tested yet: claiming a bonus and a finished
   drop, drop progress from watching, a real Shared Chat session, and sending a
   whisper
-
-New:
-
-- A buffered mode, the opposite of low latency: rewinding a live stream by a
-  few seconds, saving the last minute to a file, speeding up slightly to catch
-  up when the stream falls behind, and smooth motion on high refresh rate
-  screens
-- Multistream: two to four streams at once, side by side or one large with the
-  others small, choosing which one is heard
 
 ## 1.0: Release candidate
 
