@@ -425,6 +425,17 @@ player_set_short_buffer :: proc(p: ^Player, short: bool) {
 	}
 }
 
+// Readies a player for a stream beside the one being watched (multi.odin):
+// playing, at normal speed, unheard, and timed as mpv does by default.
+player_set_behind :: proc(p: ^Player) {
+	player_command(p, {"set", "mute", "yes"})
+	p.stepping = false
+	player_command(p, {"set", "pause", "no"})
+	player_set_speed(p, 1)
+	player_set_smooth(p, 0)
+	player_set_short_buffer(p, false)
+}
+
 // Pauses, or plays on.
 player_toggle_pause :: proc(p: ^Player) {
 	p.stepping = false

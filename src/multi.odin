@@ -6,13 +6,31 @@ import "core:strings"
 // Multistream: up to MAX_EXTRAS live streams beside the one being watched, each
 // with a player and a streamlink of its own. The one being watched (App.player,
 // Watch) is the one heard, and has everything else: the chat, rewinding, stats.
-// The extras are only watched: muted, though their sound is decoded, so that
-// switching to one needn't load it again.
+// The extras are only watched: muted, though their sound is decoded.
+//
+// Switching to an extra (multi_switch) swaps the two players, with their
+// streamlinks, so neither stream starts again: mpv's callbacks only know their
+// player's event numbers, which go with it. Both then play as they were
+// started: an extra in a low quality, with little kept to rewind. So a spare
+// player starts the same stream again as it should be, unseen, and takes over
+// once it has a picture (multi_spare_tick).
 
 MAX_EXTRAS :: 3
 // What the extras play in (or Source, where there's no 480p): they're small, and
 // each one is decoded and downloaded too.
 EXTRA_QUALITY :: Quality{kind = .Video, height = 480, fps = 30}
+
+// How long what was being watched stays as it was, beside: switching back
+// meanwhile needs nothing started again.
+FULL_KEEP_MS :: 30_000
+// How long to wait for the stream's renditions before replacing it without.
+SPARE_QUALITIES_MS :: 10_000
+// How long after a spare fails before trying another, and how long one has to
+// show a picture (an ad can hold it up).
+SPARE_RETRY_MS :: 30_000
+SPARE_START_MS :: 60_000
+// How often the spare is checked on.
+SPARE_CHECK_MS :: 500
 
 Extra_Stream :: struct {
 	// Made on first use, and kept for the next stream here.
@@ -27,17 +45,37 @@ Extra_Stream :: struct {
 	new_frame:  bool,
 	started_at: int,
 	ended_at:   int,
+	// As Watch's: it was being watched, until `full_at`. For the spare: it's for
+	// the stream being watched.
+	full:       bool,
+	full_at:    int,
+	// A picture has been drawn since it started playing.
+	drawn:      bool,
 	// Where it is, in pixels, as laid out last.
 	rect:       Rect,
 }
 
 Multi :: struct {
-	extras: [MAX_EXTRAS]Extra_Stream,
+	extras:         [MAX_EXTRAS]Extra_Stream,
+	// Takes over from the player of the stream with its channel.
+	spare:          Extra_Stream,
+	// No spare is started before then, after one failed (Assets.now_ms).
+	spare_retry_at: int,
+}
+
+// Every player but the main one, used or not.
+@(private = "file")
+multi_players :: proc(m: ^Multi) -> (all: [MAX_EXTRAS + 1]^Extra_Stream) {
+	for &x, i in m.extras {
+		all[i] = &x
+	}
+	all[MAX_EXTRAS] = &m.spare
+	return
 }
 
 // Must be called with the window's OpenGL context current.
 multi_destroy :: proc(m: ^Multi) {
-	for &x in m.extras {
+	for x in multi_players(m) {
 		streamlink_stop(&x.streamlink)
 		if x.ready {
 			player_destroy(&x.player)
@@ -83,17 +121,27 @@ multi_add :: proc(app: ^App, channel: string) -> bool {
 	if x == nil {
 		return false
 	}
-	if !x.ready {
-		if err := player_init(&x.player); err != .None {
-			log.warnf("multistream: no player for another stream (%v)", err)
-			return false
-		}
-		x.ready = true
-		// Before anything is loaded, so it's never heard.
-		player_command(&x.player, {"set", "mute", "yes"})
+	if !extra_ready(x) {
+		return false
 	}
 	x.channel = strings.clone(channel)
 	extra_start(app, x, signed = app.signed_in)
+	return true
+}
+
+// Makes the extra's player, if it has none.
+@(private = "file")
+extra_ready :: proc(x: ^Extra_Stream) -> bool {
+	if x.ready {
+		return true
+	}
+	if err := player_init(&x.player); err != .None {
+		log.warnf("multistream: no player for another stream (%v)", err)
+		return false
+	}
+	x.ready = true
+	// Before anything is loaded, so it's never heard.
+	player_set_behind(&x.player)
 	return true
 }
 
@@ -113,11 +161,231 @@ multi_remove :: proc(x: ^Extra_Stream) {
 	}
 }
 
-// Stops every extra.
+// Stops every extra, and the spare.
 multi_stop :: proc(app: ^App) {
-	for &x in app.multi.extras {
-		multi_remove(&x)
+	for x in multi_players(&app.multi) {
+		multi_remove(x)
 	}
+	app.multi.spare_retry_at = 0
+}
+
+// Makes extra `x` the stream being watched, with its sound and chat, and what
+// was being watched an extra in its place; a video that was playing stops.
+// False if there's no stream there.
+multi_switch :: proc(app: ^App, x: ^Extra_Stream) -> bool {
+	w := &app.watch
+	if app.screen != .Watch || x.channel == "" || x == &app.multi.spare {
+		return false
+	}
+	// Live again, while it's still the main one.
+	live_seek_end(app)
+	watched_note(app)
+	// The spare was for how things were.
+	multi_remove(&app.multi.spare)
+	app.multi.spare_retry_at = 0
+
+	was_video := w.playing_vod || w.vod_pending
+	checking := w.retrying
+	minimized, show_chat, overlay_hidden := w.minimized, w.show_chat, w.overlay_hidden
+	old := Extra_Stream {
+		player     = app.player,
+		ready      = true,
+		channel    = strings.clone(w.channel),
+		streamlink = w.streamlink,
+		signed     = w.signed_stream,
+		status     = w.status,
+		new_frame  = true,
+		started_at = w.started_at,
+		ended_at   = w.ended_at,
+		full       = w.full,
+		full_at    = app.assets.now_ms,
+	}
+	w.streamlink = {}
+	watch_leave(app)
+
+	next := x^
+	x^ = old
+	player_set_behind(&x.player)
+	if was_video {
+		multi_remove(x)
+	} else if checking {
+		// It had ended, and was only being checked for coming back.
+		player_command(&x.player, {"stop"})
+		streamlink_stop(&x.streamlink)
+		x.status = .Ended
+		x.ended_at = 0
+	}
+
+	app.player = next.player
+	w^ = watch_new(app, next.channel)
+	delete(next.channel)
+	w.streamlink = next.streamlink
+	w.signed_stream = next.signed
+	w.status = next.status
+	w.ended_at = next.ended_at
+	w.full = next.full
+	w.new_video_frame = true
+	w.minimized, w.show_chat, w.overlay_hidden = minimized, show_chat, overlay_hidden
+	// Its own, even if both were started at once: the channel points go by it.
+	w.started_at = stream_started_now(app)
+	w.controls_until = app.assets.now_ms + CONTROLS_START_MS
+	apply_sound(app)
+	qualities_request(app, strings.concatenate({"https://twitch.tv/", w.channel}, context.temp_allocator))
+	history_add(&app.history, History_Entry{kind = .Live, id = w.channel, login = w.channel})
+	watch_join(app, restore = true)
+	#partial switch w.status {
+	case .Ended:
+		stream_retry_later(app)
+		vod_lookup(app)
+	case .Offline:
+		vod_lookup(app)
+	}
+	return true
+}
+
+// Now, as Watch.started_at, but never the one it or the channel points have.
+stream_started_now :: proc(app: ^App) -> int {
+	now := app.assets.now_ms
+	for now == app.watch.started_at || now == app.points.started_at {
+		now += 1
+	}
+	return now
+}
+
+// What a spare is needed for: the stream being watched, if it isn't as it
+// should be, or else an extra that was being watched a while ago. `main` is
+// for the first, `x` for the second; neither for nothing. `wait_ms` is until
+// that may change by itself, -1 for not.
+multi_spare_next :: proc(app: ^App) -> (main: bool, x: ^Extra_Stream, wait_ms: int) {
+	w := &app.watch
+	now := app.assets.now_ms
+	wait_ms = -1
+	if !w.full && w.status == .Playing && !w.playing_vod {
+		if renditions_known(w.qualities) || now - w.started_at >= SPARE_QUALITIES_MS {
+			return true, nil, -1
+		}
+		return false, nil, SPARE_QUALITIES_MS - (now - w.started_at)
+	}
+	for &e in app.multi.extras {
+		if e.channel == "" || !e.full || e.status != .Playing {
+			continue
+		}
+		left := e.full_at + FULL_KEEP_MS - now
+		if left <= 0 {
+			return false, &e, -1
+		}
+		if wait_ms < 0 || left < wait_ms {
+			wait_ms = left
+		}
+	}
+	return false, nil, wait_ms
+}
+
+// The extra the spare is for; nil if that's the stream being watched, or gone.
+@(private = "file")
+spare_target :: proc(app: ^App) -> ^Extra_Stream {
+	s := &app.multi.spare
+	if s.channel == "" || s.full {
+		return nil
+	}
+	for &x in app.multi.extras {
+		if x.channel == s.channel && x.full && x.status == .Playing {
+			return &x
+		}
+	}
+	return nil
+}
+
+// Starts a spare when one's needed, and has it take over once it's ready.
+// Returns ms until it's next due, for the main loop's wait.
+multi_spare_tick :: proc(app: ^App) -> (wait_ms: int) {
+	if app.screen != .Watch {
+		return -1
+	}
+	w := &app.watch
+	m := &app.multi
+	s := &m.spare
+	now := app.assets.now_ms
+	if s.channel == "" {
+		main, x, wait := multi_spare_next(app)
+		if !main && x == nil {
+			return wait
+		}
+		if now < m.spare_retry_at {
+			return m.spare_retry_at - now
+		}
+		if !extra_ready(s) {
+			m.spare_retry_at = now + SPARE_RETRY_MS
+			return SPARE_RETRY_MS
+		}
+		s.channel = strings.clone(w.channel if main else x.channel)
+		s.full = main
+		extra_start(app, s, signed = app.signed_in)
+		return SPARE_CHECK_MS
+	}
+
+	target := spare_target(app)
+	for_main := s.full && s.channel == w.channel && !w.full && w.status == .Playing && !w.playing_vod
+	if !for_main && target == nil {
+		// Switched, stopped or started again meanwhile.
+		multi_remove(s)
+		return 0
+	}
+	// Audio only has no picture to wait for.
+	audio := s.full && quality_playing(watch_quality(app), w.qualities).kind == .Audio
+	ready := s.status == .Playing && (s.drawn || audio)
+	if (s.status != .Starting && s.status != .Playing) || (!ready && now - s.started_at >= SPARE_START_MS) {
+		log.warnf("multistream: couldn't replace a stream (%v)", s.status)
+		multi_remove(s)
+		m.spare_retry_at = now + SPARE_RETRY_MS
+		return SPARE_RETRY_MS
+	}
+	// Not while a clip is being written, which one of them may be doing; nor
+	// while what's on screen isn't live.
+	if !ready || app.clip.path != "" || (for_main && (w.rewind.behind || player_paused(&app.player))) {
+		return SPARE_CHECK_MS
+	}
+	if for_main {
+		spare_take_main(app)
+	} else {
+		player_set_behind(&s.player)
+		target.player, s.player = s.player, target.player
+		target.streamlink, s.streamlink = s.streamlink, target.streamlink
+		target.signed = s.signed
+		target.started_at = s.started_at
+		target.ended_at = 0
+		target.full = false
+		target.new_frame = true
+	}
+	// With the player it took over from.
+	player_set_behind(&s.player)
+	multi_remove(s)
+	return 0
+}
+
+@(private = "file")
+spare_take_main :: proc(app: ^App) {
+	w := &app.watch
+	s := &app.multi.spare
+	app.player, s.player = s.player, app.player
+	w.streamlink, s.streamlink = s.streamlink, w.streamlink
+	w.signed_stream = s.signed
+	w.full = true
+	w.ended_at = 0
+	w.new_video_frame = true
+	// Everything that went by the last one's positions.
+	w.rewind = {}
+	w.catch_up = {}
+	buffering_reset(&w.buffering)
+	latency_reset(&w.latency)
+	started_at := stream_started_now(app)
+	if app.points.started_at == w.started_at {
+		// Still the same stream, for what's been watched of it.
+		app.points.started_at = started_at
+		app.points.last_pos = nil
+	}
+	w.started_at = started_at
+	apply_sound(app)
 }
 
 @(private = "file")
@@ -126,30 +394,52 @@ extra_start :: proc(app: ^App, x: ^Extra_Stream, signed: bool) {
 	x.signed = signed
 	x.started_at = app.assets.now_ms
 	x.ended_at = 0
+	x.drawn = false
+	quality, renditions, low_latency := EXTRA_QUALITY, Renditions{}, false
+	if x == &app.multi.spare && x.full {
+		quality, renditions, low_latency = watch_quality(app), app.watch.qualities, app.layout.low_latency
+	} else if x != &app.multi.spare {
+		x.full = false
+	}
 	s: Streamlink
 	ok: bool
 	if signed {
-		s, ok = streamlink_start(x.channel, EXTRA_QUALITY, {}, false, app.client_id, app.auth.access_token)
+		s, ok = streamlink_start(x.channel, quality, renditions, low_latency, app.client_id, app.auth.access_token)
 	} else {
-		s, ok = streamlink_start(x.channel, EXTRA_QUALITY, {}, false)
+		s, ok = streamlink_start(x.channel, quality, renditions, low_latency)
 	}
 	if !ok {
 		x.status = .Failed
 		return
 	}
 	x.streamlink = s
-	player_load_extra(&x.player, streamlink_url(&x.streamlink))
+	extra_load(app, x)
+}
+
+@(private = "file")
+extra_load :: proc(app: ^App, x: ^Extra_Stream) {
+	url := streamlink_url(&x.streamlink)
+	if x.full {
+		l := &app.layout
+		player_load(&x.player, url, l.low_latency, l.latency_buffer_ms, l.video_enhancement)
+	} else {
+		player_load_extra(&x.player, url)
+	}
 }
 
 // Handles an event from an extra's player: false if it isn't one.
 multi_event :: proc(app: ^App, type: u32, redraw: ^bool) -> bool {
-	for &x in app.multi.extras {
+	for x in multi_players(&app.multi) {
 		if !x.ready {
 			continue
 		}
 		switch type {
 		case x.player.events_event:
 			events := player_handle_events(&x.player)
+			if .Dumped in events {
+				// A clip begun before switching away.
+				clip_written(app)
+			}
 			if x.channel == "" {
 				return true
 			}
@@ -160,7 +450,7 @@ multi_event :: proc(app: ^App, type: u32, redraw: ^bool) -> bool {
 			}
 			if .Ended in events && x.ended_at == 0 {
 				x.ended_at = max(app.assets.now_ms, 1)
-				extra_ended(app, &x)
+				extra_ended(app, x)
 				redraw^ = true
 			}
 			return true
@@ -187,7 +477,7 @@ extra_ended :: proc(app: ^App, x: ^Extra_Stream) -> bool {
 				return false
 			}
 			x.ended_at = 0
-			player_load_extra(&x.player, streamlink_url(&x.streamlink))
+			extra_load(app, x)
 			return true
 		}
 		if !done && x.status == .Playing {
@@ -226,11 +516,11 @@ extra_ended :: proc(app: ^App, x: ^Extra_Stream) -> bool {
 // check, for the main loop's wait.
 multi_tick :: proc(app: ^App) -> (wait_ms: int) {
 	wait_ms = -1
-	for &x in app.multi.extras {
+	for x in multi_players(&app.multi) {
 		if x.ended_at == 0 {
 			continue
 		}
-		if extra_ended(app, &x) {
+		if extra_ended(app, x) {
 			return 0
 		}
 		wait_ms = STREAM_END_POLL_MS
@@ -267,7 +557,16 @@ multi_layout :: proc(m: ^Multi, area: Rect) -> (main: Rect) {
 // Before drawing the frame: the extras' new pictures into their textures, as
 // watch_prepare does for the stream being watched.
 multi_prepare :: proc(app: ^App) {
-	for &x in app.multi.extras {
+	// The spare at the size it'll have. It's drawn though it isn't shown, as mpv
+	// waits for each picture to be.
+	s := &app.multi.spare
+	s.rect = {}
+	if target := spare_target(app); target != nil {
+		s.rect = target.rect
+	} else if s.full {
+		s.rect = app.watch.main_rect
+	}
+	for x in multi_players(&app.multi) {
 		size := [2]i32{i32(x.rect.w), i32(x.rect.h)}
 		if x.channel == "" || size.x <= 0 || size.y <= 0 {
 			continue
@@ -277,6 +576,7 @@ multi_prepare :: proc(app: ^App) {
 		} else if x.new_frame {
 			player_render(&x.player)
 		}
+		x.drawn ||= x.new_frame && x.status == .Playing
 		x.new_frame = false
 	}
 }
@@ -311,7 +611,7 @@ draw_extras :: proc(app: ^App) {
 // After the window's buffers are swapped: tells the extras' players, as the
 // main one is told.
 multi_report_swap :: proc(m: ^Multi) {
-	for &x in m.extras {
+	for x in multi_players(m) {
 		if x.ready {
 			player_report_swap(&x.player)
 		}

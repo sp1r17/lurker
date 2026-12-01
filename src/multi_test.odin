@@ -56,3 +56,57 @@ a_freed_place_leaves_no_gap :: proc(t: ^testing.T) {
 	testing.expect_value(t, m.extras[0].rect, Rect{})
 	testing.expect_value(t, m.extras[1].rect, Rect{800, 0, 800, 900})
 }
+
+@(test)
+the_stream_being_watched_is_replaced_first :: proc(t: ^testing.T) {
+	app := new(App)
+	defer free(app)
+	app.screen = .Watch
+	w := &app.watch
+	w.status = .Playing
+	w.started_at = 1000
+	app.assets.now_ms = 2000
+	e := &app.multi.extras[1]
+	e^ = {channel = "a", status = .Playing, full = true, full_at = 2000}
+
+	// Not before its renditions are known, or have taken too long.
+	main, x, wait := multi_spare_next(app)
+	testing.expect(t, !main && x == nil)
+	testing.expect_value(t, wait, SPARE_QUALITIES_MS - 1000)
+	app.assets.now_ms = 1000 + SPARE_QUALITIES_MS
+	main, x, _ = multi_spare_next(app)
+	testing.expect(t, main && x == nil)
+	// A video is never replaced.
+	w.playing_vod = true
+	main, _, _ = multi_spare_next(app)
+	testing.expect(t, !main)
+	w.playing_vod = false
+
+	// Then what was being watched, once it's been a while.
+	w.full = true
+	main, x, wait = multi_spare_next(app)
+	testing.expect(t, !main && x == nil)
+	testing.expect_value(t, wait, 2000 + FULL_KEEP_MS - app.assets.now_ms)
+	app.assets.now_ms = 2000 + FULL_KEEP_MS
+	main, x, _ = multi_spare_next(app)
+	testing.expect(t, !main && x == e)
+	// Only while it plays, and only if it needs it.
+	e.status = .Ended
+	main, x, wait = multi_spare_next(app)
+	testing.expect(t, !main && x == nil && wait == -1)
+	e.status, e.full = .Playing, false
+	_, x, _ = multi_spare_next(app)
+	testing.expect(t, x == nil)
+}
+
+@(test)
+each_stream_has_its_own_start :: proc(t: ^testing.T) {
+	app := new(App)
+	defer free(app)
+	app.assets.now_ms = 5000
+	testing.expect_value(t, stream_started_now(app), 5000)
+	// Not the one that the points watched so far are for.
+	app.watch.started_at = 5000
+	app.points.started_at = 5001
+	testing.expect_value(t, stream_started_now(app), 5002)
+}

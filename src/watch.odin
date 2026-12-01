@@ -215,6 +215,9 @@ Watch :: struct {
 	// The stream's own picture: all of that, unless there are others beside it
 	// (multi.odin).
 	main_rect:       Rect,
+	// The stream was started as the one being watched, rather than beside it: in
+	// the quality picked, and kept for rewinding.
+	full:            bool,
 	hide_button:     Rect,
 	show_tab:        Rect,
 }
@@ -232,13 +235,7 @@ watch_start :: proc(app: ^App, channel: string, restore := true, info: ^Stream =
 	preview_unhover(app)
 	app.session += 1
 	w := &app.watch
-	w^ = {
-		channel   = strings.clone(channel),
-		status    = .Starting,
-		show_chat = !app.layout.hide_chat,
-		speed     = 1,
-		watching_since = app.assets.now_ms,
-	}
+	w^ = watch_new(app, channel)
 	if info != nil {
 		watch_set_info(app, info^)
 		// Just fetched by the browse screen: the next lookup can wait.
@@ -252,6 +249,24 @@ watch_start :: proc(app: ^App, channel: string, restore := true, info: ^Stream =
 		}
 		history_add(&app.history, entry)
 	}
+	watch_join(app, restore)
+}
+
+// A watch of `channel`, with nothing started.
+watch_new :: proc(app: ^App, channel: string) -> Watch {
+	return {
+		channel        = strings.clone(channel),
+		status         = .Starting,
+		show_chat      = !app.layout.hide_chat,
+		speed          = 1,
+		watching_since = app.assets.now_ms,
+	}
+}
+
+// Everything about the watched channel besides its stream: its chat, with the
+// splits last open with it if `restore`, whether it's followed, and raids.
+watch_join :: proc(app: ^App, restore: bool) {
+	w := &app.watch
 	follow_lookup(app)
 	p := pane_new(app)
 	pane_join(app, p, w.channel)
@@ -277,12 +292,21 @@ watch_add_split :: proc(app: ^App, channel: string) {
 watch_stop :: proc(app: ^App) {
 	w := &app.watch
 	watched_note(app)
-	watch_eventsub_stop(app)
 	multi_stop(app)
 	player_command(&app.player, {"stop"})
 	streamlink_stop(&w.streamlink)
 	// So the next channel doesn't start on this one's last frame.
 	player_clear(&app.player)
+	watch_leave(app)
+	set_title(app, "")
+	app.screen = .Browse
+}
+
+// Closes everything about the watched channel besides its stream (watch_join),
+// and forgets it. Jobs started for it are ignored when they finish.
+watch_leave :: proc(app: ^App) {
+	w := &app.watch
+	watch_eventsub_stop(app)
 	user_card_close(app)
 	message_menu_close(&w.message_menu)
 	box_unfocus(app)
@@ -306,8 +330,6 @@ watch_stop :: proc(app: ^App) {
 	delete(w.chapter_items)
 	w^ = {}
 	app.session += 1
-	set_title(app, "")
-	app.screen = .Browse
 }
 
 // Adds a split that asks which channel to join.
@@ -384,6 +406,7 @@ start_stream :: proc(app: ^App, signed: bool) {
 		return
 	}
 	w.streamlink = s
+	w.full = true
 	player_load(&app.player, streamlink_url(&w.streamlink), l.low_latency, l.latency_buffer_ms, l.video_enhancement)
 }
 
@@ -915,6 +938,15 @@ set_volume :: proc(app: ^App, volume: int, muted: bool) {
 	apply_volume(app)
 	app.watch.volume_osd_until = app.assets.now_ms + VOLUME_OSD_MS
 	layout_save(l)
+}
+
+// Tells mpv everything saved about the sound, as for a player that's now the one
+// heard.
+apply_sound :: proc(app: ^App) {
+	player_set_normalize(&app.player, app.layout.normalize_audio)
+	player_set_audio_device(&app.player, app.layout.audio_device)
+	player_set_audio_delay(&app.player, app.layout.audio_delay_ms)
+	apply_volume(app)
 }
 
 // Tells mpv the saved volume and mute.
