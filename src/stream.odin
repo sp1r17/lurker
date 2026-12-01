@@ -57,6 +57,11 @@ streamlink_start :: proc(
 	append(&command, "--twitch-supported-codecs", quality_codecs(quality, renditions))
 	if low_latency {
 		append(&command, "--twitch-low-latency")
+	} else {
+		// Looks for new segments every segment (2 s), as low latency does. By
+		// default it's every 6 s, Twitch's target duration: as long as the three
+		// segments it starts with last, so playback could run dry.
+		append(&command, "--hls-playlist-reload-time", "segment")
 	}
 	if token != "" {
 		config, config_ok := write_streamlink_config(client_id, token)

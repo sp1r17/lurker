@@ -4,6 +4,7 @@ package app
 import "core:fmt"
 import "core:log"
 import "core:os"
+import "core:strings"
 import "core:sys/posix"
 
 // streamlink writes the stream into a pipe that mpv reads; when the stream ends,
@@ -44,7 +45,12 @@ streamlink_spawn :: proc(command: []string, out: Stream_Output) -> (s: Streamlin
 		os.close(video_w)
 		return {}, false
 	}
-	process, start_err := os.process_start({command = command, stdout = video_w, stderr = errors_w})
+	env, env_ok := streamlink_env()
+	if !env_ok {
+		// Still plays, only less evenly.
+		log.warn("can't read the environment; streamlink's output stays buffered")
+	}
+	process, start_err := os.process_start({command = command, env = env, stdout = video_w, stderr = errors_w})
 	// The child has its own copies of the write ends.
 	os.close(video_w)
 	os.close(errors_w)
@@ -68,6 +74,24 @@ streamlink_spawn :: proc(command: []string, out: Stream_Output) -> (s: Streamlin
 		return {}, false
 	}
 	return s, true
+}
+
+// Lurker's environment, with Python told not to buffer what streamlink writes:
+// Python 3.15 holds back up to 128 KiB, over 3 s of video at 160p. nil (which
+// is Lurker's as it is) if it can't be read. Allocated with the temp allocator.
+streamlink_env :: proc() -> (env: []string, ok: bool) {
+	current, err := os.environ(context.temp_allocator)
+	if err != nil {
+		return nil, false
+	}
+	vars := make([dynamic]string, context.temp_allocator)
+	for v in current {
+		if !strings.has_prefix(v, "PYTHONUNBUFFERED=") {
+			append(&vars, v)
+		}
+	}
+	append(&vars, "PYTHONUNBUFFERED=1")
+	return vars[:], true
 }
 
 // What mpv should play.
