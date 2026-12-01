@@ -63,8 +63,12 @@ Extra_Stream :: struct {
 	full_at:    int,
 	// A picture has been drawn since it started playing.
 	drawn:      bool,
-	// Where it is, in pixels, as laid out last.
+	// Stopped while the mini player shows, to start again after.
+	suspended:  bool,
+	// Where it is, in pixels, as laid out last; and the × that removes it, from
+	// the last draw (zero size when not shown).
 	rect:       Rect,
+	close:      Rect,
 }
 
 Multi :: struct {
@@ -179,6 +183,33 @@ multi_stop :: proc(app: ^App) {
 		multi_remove(x)
 	}
 	app.multi.spare_retry_at = 0
+}
+
+// Stops the extras, keeping their places, as they aren't shown in the mini
+// player; and the spare, which is never drawn there.
+multi_suspend :: proc(app: ^App) {
+	multi_remove(&app.multi.spare)
+	for &x in app.multi.extras {
+		if x.channel == "" {
+			continue
+		}
+		player_command(&x.player, {"stop"})
+		streamlink_stop(&x.streamlink)
+		player_clear(&x.player)
+		x.status = .Starting
+		x.ended_at = 0
+		x.full = false
+		x.suspended = true
+	}
+}
+
+// Starts the extras again, back from the mini player.
+multi_resume :: proc(app: ^App) {
+	for &x in app.multi.extras {
+		if x.suspended {
+			extra_start(app, &x, signed = app.signed_in)
+		}
+	}
 }
 
 // Makes extra `x` the stream being watched, with its sound and chat, and what
@@ -320,7 +351,7 @@ spare_target :: proc(app: ^App) -> ^Extra_Stream {
 // Starts a spare when one's needed, and has it take over once it's ready.
 // Returns ms until it's next due, for the main loop's wait.
 multi_spare_tick :: proc(app: ^App) -> (wait_ms: int) {
-	if app.screen != .Watch {
+	if showing(app) != .Watch {
 		return -1
 	}
 	w := &app.watch
@@ -416,6 +447,7 @@ extra_start :: proc(app: ^App, x: ^Extra_Stream, signed: bool) {
 	x.started_at = app.assets.now_ms
 	x.ended_at = 0
 	x.drawn = false
+	x.suspended = false
 	quality, renditions, low_latency := EXTRA_QUALITY, Renditions{}, false
 	if x == &app.multi.spare && x.full {
 		quality, renditions, low_latency = watch_quality(app), app.watch.qualities, app.layout.low_latency
@@ -461,7 +493,7 @@ multi_event :: proc(app: ^App, type: u32, redraw: ^bool) -> bool {
 				// A clip begun before switching away.
 				clip_written(app)
 			}
-			if x.channel == "" {
+			if x.channel == "" || x.suspended {
 				return true
 			}
 			if .Playing in events && x.status == .Starting {
@@ -620,10 +652,72 @@ multi_prepare :: proc(app: ^App) {
 	}
 }
 
-// The extras' pictures, or why there's none.
+// The extra at (x, y), in `area` under the info bar, which takes `covered` from
+// its top (0 when it isn't showing); nil for none.
+multi_at :: proc(m: ^Multi, area: Rect, covered, x, y: f32) -> ^Extra_Stream {
+	if y < area.y + covered {
+		return nil
+	}
+	for &e in m.extras {
+		if e.channel != "" && e.rect.w > 0 && in_rect(e.rect, x, y) {
+			return &e
+		}
+	}
+	return nil
+}
+
+// How much of the video's top the info bar covers.
+@(private = "file")
+multi_covered :: proc(app: ^App) -> f32 {
+	return stream_info_height(app) if controls_visible(app) else 0
+}
+
+// Whether (x, y) is on an extra, which takes clicks rather than dragging the
+// window.
+on_extra :: proc(app: ^App, x, y: f32) -> bool {
+	return multi_at(&app.multi, app.watch.video_rect, multi_covered(app), x, y) != nil
+}
+
+// A click on an extra: on its ×, it's removed; elsewhere on it, it's the one
+// watched. False if it's not on one.
+multi_click :: proc(app: ^App, x, y: f32) -> bool {
+	e := multi_at(&app.multi, app.watch.video_rect, multi_covered(app), x, y)
+	if e == nil {
+		return false
+	}
+	if e.close.w > 0 && in_rect(e.close, x, y) {
+		multi_remove(e)
+	} else {
+		multi_switch(app, e)
+	}
+	return true
+}
+
+// G, or the layout button: the next layout, when there are streams to lay out.
+multi_next_view :: proc(app: ^App) {
+	if multi_count(&app.multi) > 0 {
+		multi_set_view(app, .Large if app.layout.multi_view == .Grid else .Grid)
+	}
+}
+
+// The extras' pictures, or why there's none. With the controls, an outline
+// around the stream being watched, and the name of the one under the mouse,
+// with an × to remove it.
 draw_extras :: proc(app: ^App) {
+	if multi_count(&app.multi) == 0 {
+		return
+	}
 	r := &app.assets.renderer
+	scale := app.scale
+	size := BROWSE_CARD_TEXT_SIZE * scale
+	covered := multi_covered(app)
+	area := app.watch.video_rect
+	hovered: ^Extra_Stream
+	if controls_visible(app) {
+		hovered = multi_at(&app.multi, area, covered, app.mouse.x, app.mouse.y)
+	}
 	for &x in app.multi.extras {
+		x.close = {}
 		if x.channel == "" || x.rect.w <= 0 {
 			continue
 		}
@@ -631,7 +725,6 @@ draw_extras :: proc(app: ^App) {
 		switch x.status {
 		case .Playing:
 			draw_image(r, x.player.texture, x.rect)
-			continue
 		case .Starting:
 			label = "Loading"
 		case .Offline:
@@ -641,10 +734,35 @@ draw_extras :: proc(app: ^App) {
 		case .Failed:
 			label = "Couldn't play it"
 		}
-		size := BROWSE_CARD_TEXT_SIZE * app.scale
-		text := strings.concatenate({x.channel, " · ", label}, context.temp_allocator)
-		draw_centered(r, .Regular, size, x.rect, fit_text(r, .Regular, size, text, x.rect.w), BROWSE_DIM_TEXT)
+		if label != "" {
+			text := strings.concatenate({x.channel, " · ", label}, context.temp_allocator)
+			draw_centered(r, .Regular, size, x.rect, fit_text(r, .Regular, size, text, x.rect.w), BROWSE_DIM_TEXT)
+		}
+		if &x != hovered {
+			continue
+		}
+		draw_outline(r, x.rect, 2 * scale, BROWSE_TEXT)
+		bar_h := line_height(r, .Bold, size) + 10 * scale
+		// Below the info bar, which would cover it.
+		bar := Rect{x.rect.x, max(x.rect.y, area.y + covered), x.rect.w, bar_h}
+		draw_rect(r, bar, VIEWERS_BACKGROUND)
+		x.close = {bar.x + bar.w - bar_h, bar.y, bar_h, bar_h}
+		draw_text(r, .Bold, size, bar.x + 8 * scale, bar.y + 5 * scale, fit_text(r, .Bold, size, x.channel, bar.w - bar_h - 16 * scale), BROWSE_TEXT)
+		on_close := in_rect(x.close, app.mouse.x, app.mouse.y)
+		draw_centered(r, .Bold, size * 1.3, x.close, "×", BROWSE_TEXT if on_close else BROWSE_DIM_TEXT)
 	}
+	if controls_visible(app) {
+		draw_outline(r, app.watch.main_rect, 2 * scale, BROWSE_ACCENT)
+	}
+}
+
+// A line `width` thick just inside `rect`'s edges.
+@(private = "file")
+draw_outline :: proc(r: ^Renderer, rect: Rect, width: f32, color: Color) {
+	draw_rect(r, {rect.x, rect.y, rect.w, width}, color)
+	draw_rect(r, {rect.x, rect.y + rect.h - width, rect.w, width}, color)
+	draw_rect(r, {rect.x, rect.y, width, rect.h}, color)
+	draw_rect(r, {rect.x + rect.w - width, rect.y, width, rect.h}, color)
 }
 
 // After the window's buffers are swapped: tells the extras' players, as the

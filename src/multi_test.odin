@@ -150,3 +150,30 @@ every_layout_fits_every_window :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+@(test)
+the_info_bar_covers_the_streams :: proc(t: ^testing.T) {
+	m := new(Multi)
+	defer free(m)
+	area := Rect{0, 0, 1600, 900}
+	m.extras[0].channel = "a"
+	m.extras[2].channel = "b"
+	multi_layout(m, .Grid, area)
+	// The watched one is first; then these.
+	testing.expect(t, multi_at(m, area, 0, 100, 100) == nil)
+	testing.expect(t, multi_at(m, area, 0, 900, 30) == &m.extras[0])
+	testing.expect(t, multi_at(m, area, 0, 100, 500) == &m.extras[2])
+	// Nothing in the free quarter.
+	testing.expect(t, multi_at(m, area, 0, 900, 500) == nil)
+	// Not through the bar, but below it.
+	testing.expect(t, multi_at(m, area, 60, 900, 30) == nil)
+	testing.expect(t, multi_at(m, area, 60, 900, 60) == &m.extras[0])
+}
+
+@(test)
+the_layout_only_changes_with_several_streams :: proc(t: ^testing.T) {
+	app := new(App)
+	defer free(app)
+	multi_next_view(app)
+	testing.expect_value(t, app.layout.multi_view, Multi_View.Grid)
+}

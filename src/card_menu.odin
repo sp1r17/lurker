@@ -5,6 +5,7 @@ import "core:strings"
 import sdl "vendor:sdl3"
 
 Card_Action :: enum {
+	Watch_Beside,
 	Follow_Channel,
 	Follow_Category,
 	Notify_Channel,
@@ -246,6 +247,12 @@ card_menu_click :: proc(app: ^App, x, y: f32) -> bool {
 			continue
 		}
 		switch m.actions[i] {
+		case .Watch_Beside:
+			// A copy: going back to the stream closes the menu.
+			login := strings.clone(m.login, context.temp_allocator)
+			watch_restore(app)
+			multi_add(app, login)
+			return true
 		case .Follow_Channel:
 			state := m.follows.channel
 			if state == .Unknown {
@@ -287,8 +294,8 @@ card_menu_click :: proc(app: ^App, x, y: f32) -> bool {
 	return true
 }
 
-// The menu at the mouse, kept on screen: the follow items, a divider, then the
-// block items.
+// The menu at the mouse, kept on screen: watching it beside the stream in the
+// mini player, the follow items, a divider, then the block items.
 draw_card_menu :: proc(app: ^App, screen: Rect) {
 	m := &app.browse.card_menu
 	m.rects = {}
@@ -307,6 +314,9 @@ draw_card_menu :: proc(app: ^App, screen: Rect) {
 		m.actions[m.count] = action
 		labels[m.count] = label
 		m.count += 1
+	}
+	if m.live && multi_place(app, m.login) != nil {
+		add(m, &labels, .Watch_Beside, fmt.tprintf("Watch beside %s", app.watch.channel))
 	}
 	if m.login != "" {
 		label := fmt.tprintf("Follow %s", m.channel_name)

@@ -19,8 +19,8 @@
 
 ## Features
 
-- **Streams:** exact qualities, low latency, stream stats, and a mini player
-  while you browse
+- **Streams:** exact qualities, low latency, stream stats, up to four streams at
+  once, and a mini player while you browse
 - **Videos and clips:** chat replay, chapters, playback speed, and resuming where
   you left off
 - **Chat:** 7TV, BTTV and FFZ emotes, splits, history, search, highlights and

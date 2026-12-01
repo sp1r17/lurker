@@ -133,6 +133,8 @@ Watch :: struct {
 	started_blind:    bool,
 	// From the last draw, in pixels (zero size when hidden).
 	quality_button:   Rect,
+	// The layout of several streams (multi.odin).
+	view_button:      Rect,
 	// The quality menu's choices (quality_choices) and where each was drawn.
 	quality_choices:  [MAX_RENDITIONS + 2]Quality,
 	quality_items:    [MAX_RENDITIONS + 2]Rect,
@@ -483,6 +485,9 @@ on_controls :: proc(app: ^App, x, y: f32) -> bool {
 	if on_settings_window(app, x, y) {
 		return true
 	}
+	if on_extra(app, x, y) || (w.view_button.w > 0 && in_rect(w.view_button, x, y)) {
+		return true
+	}
 	if w.quality_button.w > 0 && in_rect(w.quality_button, x, y) {
 		return true
 	}
@@ -579,6 +584,11 @@ controls_click :: proc(app: ^App, x, y: f32) -> bool {
 		w.quality_menu = !w.quality_menu
 		return true
 	}
+	if w.view_button.w > 0 && in_rect(w.view_button, x, y) {
+		w.quality_menu = false
+		multi_next_view(app)
+		return true
+	}
 	if w.back_button.w > 0 && in_rect(w.back_button, x, y) {
 		watch_back(app)
 		return true
@@ -599,6 +609,7 @@ controls_click :: proc(app: ^App, x, y: f32) -> bool {
 draw_controls :: proc(app: ^App) {
 	w := &app.watch
 	w.quality_button = {}
+	w.view_button = {}
 	w.quality_items = {}
 	w.latency_item = {}
 	w.raids_item = {}
@@ -633,8 +644,17 @@ draw_controls :: proc(app: ^App) {
 	stroke := max(1.5, 2 * scale * r.text_scale)
 	draw_line(r, ax, ay, ax + arrow / 2, ay + arrow / 2, stroke, BROWSE_TEXT)
 	draw_line(r, ax + arrow / 2, ay + arrow / 2, ax + arrow, ay, stroke, BROWSE_TEXT)
-	draw_vod_seek(app, w.quality_button.x)
-	draw_live_seek(app, w.quality_button.x)
+	right := w.quality_button.x
+	if multi_count(&app.multi) > 0 {
+		view := "Grid" if app.layout.multi_view == .Grid else "One large"
+		view_w := text_width(r, .Bold, size, view) + 2 * pad
+		w.view_button = {right - 8 * scale - view_w, b.y, view_w, b.h}
+		draw_rect(r, w.view_button, MENU_HOVER if in_rect(w.view_button, app.mouse.x, app.mouse.y) else CHAT_TOGGLE_BACKGROUND)
+		draw_centered(r, .Bold, size, w.view_button, view, BROWSE_TEXT)
+		right = w.view_button.x
+	}
+	draw_vod_seek(app, right)
+	draw_live_seek(app, right)
 	if !w.quality_menu {
 		return
 	}
@@ -917,6 +937,8 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 		watch_screenshot(app)
 	case sdl.K_V:
 		watch_save_clip(app)
+	case sdl.K_G:
+		multi_next_view(app)
 	case sdl.K_RETURN, sdl.K_KP_ENTER:
 		if (w.status == .Offline || w.status == .Ended) && w.vod_state == .Found {
 			watch_play_vod(app)
@@ -1074,6 +1096,9 @@ watch_click :: proc(app: ^App, x, y: f32) {
 	}
 	if !chats_shown(app) && w.show_tab.w > 0 && in_rect(w.show_tab, x, y) {
 		watch_toggle_chats(app, true)
+		return
+	}
+	if !on_chat_overlay(app, x, y) && multi_click(app, x, y) {
 		return
 	}
 	p, i := pane_at(app, x, y)

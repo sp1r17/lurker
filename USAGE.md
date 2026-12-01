@@ -31,6 +31,7 @@ With the Flatpak, use `flatpak run io.github.sp1r17.Lurker` in place of `lurker`
 | I | Show or hide the stream stats |
 | S | Screenshot of the video, saved in Pictures/Lurker |
 | V | Save the last minute of a live stream, in Pictures/Lurker |
+| G | Change the layout of several streams |
 | R | Refresh (or start a frozen stream again) |
 | Enter | Chat in the focused split, or play an offline channel's last broadcast |
 | Ctrl+T / Ctrl+W | Open / close a chat split |
@@ -48,6 +49,19 @@ On macOS, use Cmd instead of Ctrl, and Option+Left / Right to move by word.
 
 Most of these keys can be changed in Settings → Shortcuts; `?` lists yours
 too.
+
+## Several streams at once
+
+While watching a live stream, go back to browsing: it keeps playing in the mini
+player. Right-click another live channel and choose "Watch beside" to play it
+too, up to four streams in all. This needs the mini player to be on in Settings.
+
+You hear the outlined stream, and the chat and controls are for it. Click
+another to switch to it, or the × on it to remove it. The button beside the
+quality, or G, changes between a grid and one large stream.
+
+In the mini player, only the stream you hear keeps playing. The others start
+again when you go back to it.
 
 ## Chat
 
