@@ -66,7 +66,7 @@ again when you go back to it.
 ## Chat
 
 In chat, Tab completes emote and user names, `:` followed by part of a name opens
-the emote picker, dragging over messages selects their text, and right-clicking a
+the emote picker, `@` lists people to mention (latest to talk first), dragging over messages selects their text, and right-clicking a
 message offers to reply to it or copy it.
 
 Click a reply's "Replying to" line for its thread. Highlights and ignored people
