@@ -36,6 +36,7 @@ smooth_motion_tick :: proc(app: ^App) -> (wait_ms: int) {
 		}
 	}
 	low_latency := app.layout.low_latency && !app.watch.playing_vod
+	player_set_short_buffer(&app.player, app.layout.smooth_motion && app.screen == .Watch && !low_latency)
 	player_set_smooth(&app.player, smooth_motion_rate(app.layout.smooth_motion, app.screen == .Watch, low_latency, hidden, rate))
 	return -1
 }

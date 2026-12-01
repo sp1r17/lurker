@@ -37,6 +37,8 @@ Player :: struct {
 	stepping:      bool,
 	// The refresh rate the video is timed to; 0 for not (smooth_motion.odin).
 	smooth_rate:   f64,
+	// The sound's buffer is short, for that (player_set_short_buffer).
+	short_buffer:  bool,
 	// For the stream stats (stream_stats.odin).
 	stats:         Player_Stats,
 	// The audio outputs there are to choose from (audio-device-list), as mpv
@@ -386,6 +388,29 @@ player_set_smooth :: proc(p: ^Player, rate: f64) {
 		player_command(p, {"set", "interpolation", "no"})
 		player_command(p, {"set", "video-sync", "audio"})
 		player_command(p, {"set", "display-fps-override", "0"})
+	}
+}
+
+// mpv's own pulse-buffer, and a shorter one, in ms.
+@(private = "file")
+PULSE_BUFFER :: "100"
+@(private = "file")
+PULSE_BUFFER_SHORT :: "40"
+
+// Shortens PulseAudio's buffer, for smooth motion, or sets it back. With mpv's
+// own, PipeWire can play sound in blocks of 43 ms, and the sound's position is
+// off by up to 30 ms either way. Timed to the screen, mpv corrects anything over
+// 20 ms by dropping or repeating frames: about 8 dropped a second at 240 Hz.
+// Opens the sound output again, so it's only for when the setting or what's
+// playing changes, not the window.
+player_set_short_buffer :: proc(p: ^Player, short: bool) {
+	when ODIN_OS == .Linux {
+		if short == p.short_buffer {
+			return
+		}
+		p.short_buffer = short
+		player_command(p, {"set", "pulse-buffer", PULSE_BUFFER_SHORT if short else PULSE_BUFFER})
+		player_command(p, {"ao-reload"})
 	}
 }
 
