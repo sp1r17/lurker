@@ -12,6 +12,8 @@
 ![A live stream with its chat](packaging/screenshots/watch.png)
 
 <p>
+  <img src="packaging/screenshots/multistream.png" width="32%" alt="Four live streams at once, one of them large">
+  <img src="packaging/screenshots/mini-player.png" width="32%" alt="A stream in the mini player while browsing">
   <img src="packaging/screenshots/video.png" width="32%" alt="A past broadcast with chat replay">
   <img src="packaging/screenshots/videos.png" width="32%" alt="A channel's past broadcasts">
   <img src="packaging/screenshots/categories.png" width="32%" alt="Browsing categories">
