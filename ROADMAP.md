@@ -10,7 +10,7 @@ README, and rely on.
 ## What 1.0 means
 
 - Easy to install and keep updated: the Flatpak updates with `flatpak update`,
-  and the Windows installer runs without SmartScreen warnings
+  and Windows updates itself from inside the app
 - Every setting reachable from one settings screen
 - No known crashes, freezes or data loss; the last releases ran for weeks
   without one
@@ -97,8 +97,6 @@ README, and rely on.
 
 Left over from 0.14:
 
-- Sign the Windows installer and executable, through SignPath Foundation's free
-  signing for open-source projects
 - Test window moving, resizing and fullscreen on GNOME (it starts and plays)
 - More testing on Windows, and taking the "new and hasn't had much testing"
   note out of the README once it's earned
