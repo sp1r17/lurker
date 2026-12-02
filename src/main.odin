@@ -203,7 +203,7 @@ App :: struct {
 	points:              Points,
 }
 
-// OpenGL 4.3 where there is one, for the Upscale setting's compute shader:
+// OpenGL 4.3 where there is one, for the Sharp setting's compute shaders:
 // NVIDIA's driver gives exactly the version asked for, and mpv runs compute
 // shaders only with GLSL 4.30. Otherwise 3.3, all Lurker's own drawing needs;
 // macOS has no 4.3.
@@ -215,7 +215,7 @@ create_gl_context :: proc(window: ^sdl.Window) -> sdl.GLContext {
 		if c := sdl.GL_CreateContext(window); c != nil {
 			return c
 		}
-		log.infof("no OpenGL 4.3 (%s): upscaling won't run", sdl.GetError())
+		log.infof("no OpenGL 4.3 (%s): the Sharp setting won't run", sdl.GetError())
 	}
 	sdl.GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 3)
 	sdl.GL_SetAttribute(.CONTEXT_MINOR_VERSION, 3)

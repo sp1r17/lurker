@@ -80,8 +80,8 @@ Stats_Row :: struct {
 	value: string,
 }
 
-// What upscaling is doing, for the stats and the U notice: off; scaling, with
-// the video's height before and as drawn; or only sharpening, the video being
+// What the Sharp setting is doing, for the stats and the U notice: off;
+// upscaling, with the video's height before and as drawn; or only sharpening, the video being
 // drawn at UPSCALE_MIN_FACTOR or less of its size in `area` (pixels).
 // Allocated with the temp allocator.
 upscaling_text :: proc(on: bool, video: [2]i64, area: [2]f32) -> string {
@@ -94,9 +94,9 @@ upscaling_text :: proc(on: bool, video: [2]i64, area: [2]f32) -> string {
 	// mpv fits the video in the area, keeping its shape.
 	factor := min(area.x / f32(video.x), area.y / f32(video.y))
 	if factor > UPSCALE_MIN_FACTOR {
-		return fmt.tprintf("On · %dp to %dp (%.1f×)", video.y, int(f32(video.y) * factor + 0.5), factor)
+		return fmt.tprintf("Upscaling · %dp to %dp (%.1f×)", video.y, int(f32(video.y) * factor + 0.5), factor)
 	}
-	return fmt.tprintf("Sharpening only · drawn at %.2f×", factor)
+	return fmt.tprintf("Sharpening · drawn at %.2f×", factor)
 }
 
 // The stats' rows, from what mpv reports: the video, upscaling (`upscaling`,
@@ -130,7 +130,7 @@ stats_rows :: proc(
 		video = strings.join(parts[:], " · ", context.temp_allocator)
 	}
 	append(&rows, Stats_Row{"Video", video})
-	append(&rows, Stats_Row{"Upscaling (U)", upscaling_text(upscaling, {s.width.? or_else 0, s.height.? or_else 0}, area)})
+	append(&rows, Stats_Row{"Sharp (U)", upscaling_text(upscaling, {s.width.? or_else 0, s.height.? or_else 0}, area)})
 
 	bitrate := unknown
 	if v, ok := s.video_bitrate.?; ok {

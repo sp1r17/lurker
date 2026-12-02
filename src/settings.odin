@@ -525,7 +525,7 @@ setting_next :: proc(app: ^App, c: Setting_Choice) {
 		settings_stream_changed(app)
 	case .Video_Enhancement:
 		l.video_enhancement = Video_Enhancement((int(l.video_enhancement) + 1) % len(Video_Enhancement))
-		if l.video_enhancement == .Upscale && !UPSCALE_SUPPORTED {
+		if l.video_enhancement == .Sharp && !UPSCALE_SUPPORTED {
 			l.video_enhancement = .Off
 		}
 		settings_stream_changed(app)
@@ -929,7 +929,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	choice_tips := [Setting_Choice]string {
 		.Latency_Buffer = "With low latency: how much video is kept in hand. More rides out an uneven connection but plays about that much further behind live.",
 		.Max_Quality    = "Streams never play above this, to save bandwidth or spare a slower computer.",
-		.Video_Enhancement = "Balanced smooths the banding Twitch's compression leaves in skies and gradients, and scales more sharply. Upscale adds NVIDIA Image Scaling (on any graphics card): it upscales the video when it's shown bigger than it is, such as 720p in a large window, and sharpens it otherwise. Both use more of the graphics card." when UPSCALE_SUPPORTED else "Balanced smooths the banding Twitch's compression leaves in skies and gradients, and scales more sharply. Uses more of the graphics card.",
+		.Video_Enhancement = "Balanced smooths the banding Twitch's compression leaves in skies and gradients, and scales more sharply. Sharp adds NVIDIA Image Scaling (on any graphics card): it upscales the video when it's shown bigger than it is, such as 720p in a large window, and sharpens it otherwise. Both use more of the graphics card." when UPSCALE_SUPPORTED else "Balanced smooths the banding Twitch's compression leaves in skies and gradients, and scales more sharply. Uses more of the graphics card.",
 		.Audio_Device   = "Where the sound plays. System default follows whatever your system is set to.",
 		.Audio_Delay    = "Shows the video this much later, to match Bluetooth headphones that play the sound late.",
 		.Chat_Overlay_Position   = "Which corner chat over the video sits in. Drag it on the video to put it anywhere.",

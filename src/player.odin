@@ -41,7 +41,7 @@ Player :: struct {
 	smooth_rate:   f64,
 	// The sound's buffer is short, for that (player_set_short_buffer).
 	short_buffer:  bool,
-	// The upscaling shader is on for what's playing: from the Upscale setting,
+	// The upscaling shader is on for what's playing: from the Sharp setting,
 	// or switched with U (player_set_upscaling).
 	upscaling:     bool,
 	// For the stream stats (stream_stats.odin).
@@ -272,13 +272,13 @@ Video_Enhancement :: enum {
 	// its scaler, which follows edges and sharpens what it scales; otherwise its
 	// sharpening alone. Each shader's own condition picks which one runs.
 	// Compute shaders, so not on macOS, whose OpenGL stops at 4.1.
-	Upscale,
+	Sharp,
 }
 
 VIDEO_ENHANCEMENT_LABELS :: [Video_Enhancement]string {
 	.Off      = "Off",
 	.Balanced = "Balanced",
-	.Upscale  = "Upscale",
+	.Sharp    = "Sharp",
 }
 
 // Whether this system can upscale: mpv runs NIS as a compute shader, which
@@ -331,7 +331,7 @@ video_options :: proc(v: Video_Enhancement) -> (options: string, upscaling: bool
 		return "", false
 	case .Balanced:
 		return BALANCED_OPTIONS, false
-	case .Upscale:
+	case .Sharp:
 		path, ok := upscale_shader_path()
 		if !ok {
 			return BALANCED_OPTIONS, false

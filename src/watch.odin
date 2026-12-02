@@ -1063,7 +1063,7 @@ draw_upscale_osd :: proc(app: ^App) {
 	pad := 10 * scale
 	lh := line_height(r, .Bold, size)
 	s := app.player.stats
-	label := fmt.tprintf("Upscaling: %s", upscaling_text(app.player.upscaling, {s.width.? or_else 0, s.height.? or_else 0}, {w.video_rect.w, w.video_rect.h}))
+	label := fmt.tprintf("Sharp: %s", upscaling_text(app.player.upscaling, {s.width.? or_else 0, s.height.? or_else 0}, {w.video_rect.w, w.video_rect.h}))
 	top := osd_top(app)
 	panel := Rect{w.video_rect.x + 16 * scale, top + 16 * scale, text_width(r, .Bold, size, label) + 2 * pad, lh + 2 * pad}
 	draw_rect(r, panel, CHAT_TOGGLE_BACKGROUND)

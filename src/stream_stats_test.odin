@@ -73,12 +73,12 @@ upscaling_text_tells_scaling_from_sharpening :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	testing.expect_value(t, upscaling_text(false, {1280, 720}, {2560, 1440}), "Off")
 	// 720p in 1440p: twice its size, so the shader runs.
-	testing.expect_value(t, upscaling_text(true, {1280, 720}, {2560, 1440}), "On · 720p to 1440p (2.0×)")
+	testing.expect_value(t, upscaling_text(true, {1280, 720}, {2560, 1440}), "Upscaling · 720p to 1440p (2.0×)")
 	// 1080p beside the chat on a 1440p screen: fitted to the narrower width,
 	// and still bigger than it is.
-	testing.expect_value(t, upscaling_text(true, {1920, 1080}, {2220, 1400}), "On · 1080p to 1249p (1.2×)")
+	testing.expect_value(t, upscaling_text(true, {1920, 1080}, {2220, 1400}), "Upscaling · 1080p to 1249p (1.2×)")
 	// 1080p beside the chat on a 1080p screen: drawn smaller, so only sharpened.
-	testing.expect_value(t, upscaling_text(true, {1920, 1080}, {1500, 1000}), "Sharpening only · drawn at 0.78×")
+	testing.expect_value(t, upscaling_text(true, {1920, 1080}, {1500, 1000}), "Sharpening · drawn at 0.78×")
 	// Nothing known yet.
 	testing.expect_value(t, upscaling_text(true, {0, 0}, {2560, 1440}), "On")
 }

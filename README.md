@@ -88,7 +88,7 @@ version; versions up to 0.7.0 were released under the MIT License. The packages
 also contain mpv, streamlink and other libraries under their own licenses, some
 of them GPL. Text is set in
 [Noto Sans](https://fonts.google.com/noto/specimen/Noto+Sans), under the
-[SIL Open Font License](assets/fonts/noto_sans/OFL.txt). The Upscale video
+[SIL Open Font License](assets/fonts/noto_sans/OFL.txt). The Sharp video
 setting uses NVIDIA Image Scaling, as ported to mpv by
 [agyild](https://gist.github.com/agyild/7e8951915b2bf24526a9343d951db214),
 under the MIT License (`assets/shaders/NVScaler.glsl` and `NVSharpen.glsl`).

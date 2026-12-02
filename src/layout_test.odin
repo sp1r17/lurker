@@ -80,8 +80,8 @@ layout_reads_video_enhancement :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	l: Layout
 	defer layout_destroy(&l)
-	testing.expect(t, parse_layout(transmute([]byte)string(`{"splits":{},"video_enhancement":"Upscale"}`), &l))
-	testing.expect_value(t, l.video_enhancement, Video_Enhancement.Upscale)
+	testing.expect(t, parse_layout(transmute([]byte)string(`{"splits":{},"video_enhancement":"Sharp"}`), &l))
+	testing.expect_value(t, l.video_enhancement, Video_Enhancement.Sharp)
 	// A name from a newer version: the file is still read, with the default.
 	newer: Layout
 	defer layout_destroy(&newer)
