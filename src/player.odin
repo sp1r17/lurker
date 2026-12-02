@@ -266,12 +266,12 @@ Video_Enhancement :: enum {
 	// Debanding, against the banding Twitch's compression leaves in skies and
 	// gradients, and sharper scaling than mpv's default.
 	Balanced,
-	// Balanced, and NVIDIA Image Scaling (NIS): a scaler that follows edges and
-	// sharpens what it scales, for the picture's brightness (the colour stays
-	// with Balanced's scaler). It runs only when the video is drawn bigger than
-	// its size (the shader's own condition), such as 720p in a 1080p window or
-	// 1080p in fullscreen at 1440p. A compute shader, so not on macOS, whose
-	// OpenGL stops at 4.1.
+	// Balanced, and NVIDIA Image Scaling (NIS) for the picture's brightness (the
+	// colour stays with Balanced's scaler): when the video is drawn bigger than
+	// its size, such as 720p in a 1080p window or 1080p in fullscreen at 1440p,
+	// its scaler, which follows edges and sharpens what it scales; otherwise its
+	// sharpening alone. Each shader's own condition picks which one runs.
+	// Compute shaders, so not on macOS, whose OpenGL stops at 4.1.
 	Upscale,
 }
 
@@ -285,25 +285,27 @@ VIDEO_ENHANCEMENT_LABELS :: [Video_Enhancement]string {
 // needs OpenGL 4.3.
 UPSCALE_SUPPORTED :: ODIN_OS != .Darwin
 
-// NVScaler, NVIDIA Image Scaling v1.0.3 (MIT), as ported to mpv by agyild:
-// gist.github.com/agyild/7e8951915b2bf24526a9343d951db214.
+// NVScaler and NVSharpen, NVIDIA Image Scaling v1.0.3 (MIT), as ported to mpv
+// by agyild: gist.github.com/agyild/7e8951915b2bf24526a9343d951db214.
 @(private = "file")
-UPSCALE_SHADER :: #load("../assets/shaders/NVScaler.glsl")
-// The file mpv reads, in the cache: UPSCALE_COPY_PASS, then the shader. A
-// copy already there is used as is, so the name changes with what's in it.
+UPSCALE_SCALER :: #load("../assets/shaders/NVScaler.glsl")
 @(private = "file")
-UPSCALE_SHADER_NAME :: "NVScaler-1.0.3-lurker.glsl"
-// A pass that draws the luma into a texture of mpv's own, for the scaler to
-// read. Reading the hardware decoder's texture straight (NVDEC, measured with
+UPSCALE_SHARPEN :: #load("../assets/shaders/NVSharpen.glsl")
+// The file mpv reads, in the cache: UPSCALE_COPY_PASS, then both shaders, the
+// scaler last: a texture's data runs to the next //! line, so the comments
+// at the top of the sharpener would end up in the scaler's tables. A copy
+// already there is used as is, so the name changes with what's in it.
+@(private = "file")
+UPSCALE_SHADER_NAME :: "NIS-1.0.3-lurker.glsl"
+// A pass that draws the luma into a texture of mpv's own, for NIS to read.
+// Reading the hardware decoder's texture straight (NVDEC, measured with
 // FSRCNNX) turns the picture into black and white blotches. Debanding happens
 // to make this copy, so it only showed when U turned upscaling on with the
-// setting Off. The same condition as the scaler's, so it costs nothing while
-// upscaling is idle.
+// setting Off. One of the two shaders always runs, so this does too.
 @(private = "file")
 UPSCALE_COPY_PASS :: `//!HOOK LUMA
 //!BIND HOOKED
-//!DESC copy the decoder's luma for NVScaler
-//!WHEN OUTPUT.w OUTPUT.h * LUMA.w LUMA.h * / 1.0 >
+//!DESC copy the decoder's luma for NIS
 
 vec4 hook() {
 	return HOOKED_texOff(0);
@@ -316,9 +318,9 @@ vec4 hook() {
 @(private = "file")
 BALANCED_OPTIONS :: "deband=yes,scale=ewa_lanczossharp,cscale=ewa_lanczossharp"
 
-// How much bigger than its size the video must be drawn for the upscaling
-// shader to run: the shader's own condition (drawn in more pixels than it has),
-// for the stats to tell when it's idle.
+// How much bigger than its size the video must be drawn for NIS to scale it,
+// not only sharpen it: the shaders' own condition (drawn in more pixels than it
+// has), for the stats to tell which runs.
 UPSCALE_MIN_FACTOR :: 1.0
 
 // The options for `v`, for this file only ("" for none), and whether they
@@ -369,7 +371,7 @@ upscale_shader_path :: proc() -> (path: string, ok: bool) {
 		return "", false
 	}
 	if !os.exists(joined) {
-		cache_store(joined, transmute([]byte)strings.concatenate({UPSCALE_COPY_PASS, string(UPSCALE_SHADER)}, context.temp_allocator))
+		cache_store(joined, transmute([]byte)strings.concatenate({UPSCALE_COPY_PASS, string(UPSCALE_SHARPEN), "\n", string(UPSCALE_SCALER)}, context.temp_allocator))
 	}
 	if !os.exists(joined) {
 		log.warn("can't write the upscaling shader: upscaling is off")

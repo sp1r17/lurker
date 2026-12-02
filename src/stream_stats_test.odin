@@ -69,7 +69,7 @@ stats_rows_describe_playback :: proc(t: ^testing.T) {
 }
 
 @(test)
-upscaling_text_tells_running_from_idle :: proc(t: ^testing.T) {
+upscaling_text_tells_scaling_from_sharpening :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	testing.expect_value(t, upscaling_text(false, {1280, 720}, {2560, 1440}), "Off")
 	// 720p in 1440p: twice its size, so the shader runs.
@@ -77,8 +77,8 @@ upscaling_text_tells_running_from_idle :: proc(t: ^testing.T) {
 	// 1080p beside the chat on a 1440p screen: fitted to the narrower width,
 	// and still bigger than it is.
 	testing.expect_value(t, upscaling_text(true, {1920, 1080}, {2220, 1400}), "On · 1080p to 1249p (1.2×)")
-	// 1080p beside the chat on a 1080p screen: drawn smaller, so idle.
-	testing.expect_value(t, upscaling_text(true, {1920, 1080}, {1500, 1000}), "Idle · drawn at 0.78×, needs over 1.0×")
+	// 1080p beside the chat on a 1080p screen: drawn smaller, so only sharpened.
+	testing.expect_value(t, upscaling_text(true, {1920, 1080}, {1500, 1000}), "Sharpening only · drawn at 0.78×")
 	// Nothing known yet.
 	testing.expect_value(t, upscaling_text(true, {0, 0}, {2560, 1440}), "On")
 }

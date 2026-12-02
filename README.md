@@ -91,7 +91,7 @@ of them GPL. Text is set in
 [SIL Open Font License](assets/fonts/noto_sans/OFL.txt). The Upscale video
 setting uses NVIDIA Image Scaling, as ported to mpv by
 [agyild](https://gist.github.com/agyild/7e8951915b2bf24526a9343d951db214),
-under the MIT License (`assets/shaders/NVScaler.glsl`).
+under the MIT License (`assets/shaders/NVScaler.glsl` and `NVSharpen.glsl`).
 
 The name "Lurker" and its icon aren't covered by the license. If you share a
 changed version, give it a different name and icon, and don't present it as the

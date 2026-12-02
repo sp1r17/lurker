@@ -80,10 +80,10 @@ Stats_Row :: struct {
 	value: string,
 }
 
-// What upscaling is doing, for the stats and the U notice: off; running, with
-// the video's height before and as drawn; or on but idle, the video being drawn
-// at UPSCALE_MIN_FACTOR or less of its size in `area` (pixels). Allocated with
-// the temp allocator.
+// What upscaling is doing, for the stats and the U notice: off; scaling, with
+// the video's height before and as drawn; or only sharpening, the video being
+// drawn at UPSCALE_MIN_FACTOR or less of its size in `area` (pixels).
+// Allocated with the temp allocator.
 upscaling_text :: proc(on: bool, video: [2]i64, area: [2]f32) -> string {
 	if !on {
 		return "Off"
@@ -96,7 +96,7 @@ upscaling_text :: proc(on: bool, video: [2]i64, area: [2]f32) -> string {
 	if factor > UPSCALE_MIN_FACTOR {
 		return fmt.tprintf("On · %dp to %dp (%.1f×)", video.y, int(f32(video.y) * factor + 0.5), factor)
 	}
-	return fmt.tprintf("Idle · drawn at %.2f×, needs over %.1f×", factor, UPSCALE_MIN_FACTOR)
+	return fmt.tprintf("Sharpening only · drawn at %.2f×", factor)
 }
 
 // The stats' rows, from what mpv reports: the video, upscaling (`upscaling`,
