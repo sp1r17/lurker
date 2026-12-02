@@ -25,6 +25,7 @@ SHORTCUTS :: [?]Shortcut {
 	{"C", "Show or hide chat"},
 	{"O", "Chat over the video, or beside it"},
 	{"I", "Show or hide the stream stats"},
+	{"U", "Sharp on or off, to compare (until the next stream)"},
 	{"S", "Screenshot of the video, saved in Pictures/Lurker"},
 	{"V", "Save the last minute of a live stream, in Pictures/Lurker"},
 	{"G", "Change the layout of several streams"},
