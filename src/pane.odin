@@ -40,11 +40,15 @@ Chat_Pane :: struct {
 	messages_rect: Rect,
 	input_rect:    Rect,
 	search_rect:   Rect,
-	// The emote picker (emote_picker.odin): the chosen row, the ":word" Esc closed
+	// The emote picker (emote_picker.odin): the chosen row, the word Esc closed
 	// it for (where it starts + 1; 0 for none), and its rows from the last draw.
 	picker_selected:  int,
 	picker_dismissed: int,
 	picker_rows:      [dynamic]Rect,
+	// Who the "@word" being typed could mean, and that word (mention_picker.odin).
+	// Owned.
+	mention_list:     [dynamic]Mention_Match,
+	mention_word:     string,
 	// The message being replied to (right-click), shown above the chat box: its ID
 	// is "" when not replying. Owned. And from the last draw, the bar and its
 	// close button.
@@ -122,6 +126,7 @@ pane_destroy :: proc(app: ^App, p: ^Chat_Pane) {
 	delete(p.room_id)
 	delete(p.channel)
 	delete(p.picker_rows)
+	mention_picker_destroy(p)
 	delete(p.emote_cells)
 	emote_panel_cache_destroy(&p.emote_cache)
 	pane_reply_cancel(p)
@@ -731,12 +736,7 @@ completion_names :: proc(app: ^App, p: ^Chat_Pane) -> (emote_names, user_names: 
 		if m.kind == .System || m.name == "" {
 			continue
 		}
-		// Names like "이름 (login)" complete as the login.
-		name := m.name
-		if open := strings.index(name, " ("); open >= 0 {
-			name = strings.trim_suffix(name[open + 2:], ")")
-		}
-		append(&users, name)
+		append(&users, mention_name(m.name))
 	}
 	return emotes[:], users[:]
 }
