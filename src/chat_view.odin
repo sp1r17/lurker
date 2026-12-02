@@ -30,7 +30,9 @@ EMOJI_HEIGHT :: 21
 // A GIF in chat (Fragment.gif), no wider than the chat.
 GIF_HEIGHT :: 112
 // How far an emote may stick out above and below its line, as on twitch.tv, so
-// lines with emotes are barely taller than lines of text.
+// lines with emotes are barely taller than lines of text. It grows with the
+// display scale, as CHAT_MESSAGE_GAP does, but not with the text size: larger
+// emotes make their line taller instead of sticking out past their message.
 EMOTE_OVERHANG :: 3
 BADGE_GAP :: 3
 
@@ -1143,11 +1145,12 @@ message_layout_into :: proc(a: ^Assets, channel: ^Emotes, m: ^Chat_Message, l: ^
 	// Badges, emoji and emotes grow with the text.
 	image_scale := scale * a.renderer.text_scale
 	b := Builder {
-		a     = a,
-		l     = l,
-		scale = image_scale,
-		size  = CHAT_FONT_SIZE * scale,
-		width = width,
+		a        = a,
+		l        = l,
+		scale    = image_scale,
+		size     = CHAT_FONT_SIZE * scale,
+		width    = width,
+		overhang = EMOTE_OVERHANG * scale,
 	}
 	b.text_h = line_height(&a.renderer, .Regular, b.size)
 	b.line_h = b.text_h
@@ -1280,7 +1283,7 @@ message_layout_into :: proc(a: ^Assets, channel: ^Emotes, m: ^Chat_Message, l: ^
 				b.l.items[len(b.l.items) - 1].text = f.text
 			case:
 				space(&b, .Regular)
-				put_image(&b, image, EMOTE_HEIGHT, EMOTE_OVERHANG)
+				put_image(&b, image, EMOTE_HEIGHT, b.overhang)
 				hint_last(&b, {hint = .Emote, text = f.text, third_party = f.third_party, source = f.source})
 			}
 		}
@@ -1325,6 +1328,8 @@ Builder :: struct {
 	size:       f32,
 	width:      f32,
 	text_h:     f32,
+	// How far emotes stick out of their line, in pixels (EMOTE_OVERHANG).
+	overhang:   f32,
 	// The pen, and the current line's top, height and first item.
 	x:          f32,
 	line_y:     f32,
@@ -1383,10 +1388,12 @@ image_size :: proc(b: ^Builder, image: ^Image, height: f32) -> [2]f32 {
 	return {height * aspect, height} * b.scale
 }
 
+// Puts an image `height` logical pixels tall, sticking out `overhang` pixels
+// above and below its line.
 @(private = "file")
 put_image :: proc(b: ^Builder, image: ^Image, height, overhang: f32) {
 	size := image_size(b, image, height)
-	place(b, {kind = .Image, image = image}, size.x, size.y, overhang * b.scale)
+	place(b, {kind = .Image, image = image}, size.x, size.y, overhang)
 }
 
 // Gives the item just put what its tooltip shows.
@@ -1412,7 +1419,7 @@ overlay_last :: proc(b: ^Builder, image: ^Image) -> bool {
 		&b.l.items,
 		Layout_Item{kind = .Image, image = image, rect = {last.rect.x + (last.rect.w - size.x) / 2, 0, size.x, size.y}},
 	)
-	b.line_h = max(b.line_h, size.y - 2 * EMOTE_OVERHANG * b.scale)
+	b.line_h = max(b.line_h, size.y - 2 * b.overhang)
 	return true
 }
 
