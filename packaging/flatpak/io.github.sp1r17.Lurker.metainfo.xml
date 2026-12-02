@@ -49,6 +49,11 @@
     <category>Video</category>
   </categories>
   <releases>
+    <release version="0.14.1" date="2026-12-02">
+      <description>
+        <p>Typing @ in chat lists people to mention, latest to talk first. Emotes no longer stick out into the next message at larger text sizes.</p>
+      </description>
+    </release>
     <release version="0.14.0" date="2026-12-01">
       <description>
         <p>Watch up to four live streams at once: with one in the mini player, right-click another live channel and choose "Watch beside". Click a stream to hear it and see its chat, and press G to change between a grid and one large stream. Left and Right rewind live streams, End goes back to live, and V saves up to the last minute as a video. After a stall, a live stream plays slightly faster until it catches up, which can be turned off in Settings. Smooth motion, for high refresh rate screens, can be turned on there. Live streams also pause less as they start.</p>
