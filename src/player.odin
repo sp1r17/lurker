@@ -3,6 +3,8 @@ package app
 import "core:encoding/json"
 import "core:fmt"
 import "core:log"
+import "core:os"
+import "core:path/filepath"
 import "core:strings"
 import "core:time"
 import "mpv"
@@ -39,6 +41,9 @@ Player :: struct {
 	smooth_rate:   f64,
 	// The sound's buffer is short, for that (player_set_short_buffer).
 	short_buffer:  bool,
+	// The upscaling shader is on for what's playing: from the Upscale setting,
+	// or switched with U (player_set_upscaling).
+	upscaling:     bool,
 	// For the stream stats (stream_stats.odin).
 	stats:         Player_Stats,
 	// The audio outputs there are to choose from (audio-device-list), as mpv
@@ -261,27 +266,116 @@ Video_Enhancement :: enum {
 	// Debanding, against the banding Twitch's compression leaves in skies and
 	// gradients, and sharper scaling than mpv's default.
 	Balanced,
+	// Balanced, and NVIDIA Image Scaling (NIS): a scaler that follows edges and
+	// sharpens what it scales, for the picture's brightness (the colour stays
+	// with Balanced's scaler). It runs only when the video is drawn bigger than
+	// its size (the shader's own condition), such as 720p in a 1080p window or
+	// 1080p in fullscreen at 1440p. A compute shader, so not on macOS, whose
+	// OpenGL stops at 4.1.
+	Upscale,
 }
 
 VIDEO_ENHANCEMENT_LABELS :: [Video_Enhancement]string {
 	.Off      = "Off",
 	.Balanced = "Balanced",
+	.Upscale  = "Upscale",
 }
+
+// Whether this system can upscale: mpv runs NIS as a compute shader, which
+// needs OpenGL 4.3.
+UPSCALE_SUPPORTED :: ODIN_OS != .Darwin
+
+// NVScaler, NVIDIA Image Scaling v1.0.3 (MIT), as ported to mpv by agyild:
+// gist.github.com/agyild/7e8951915b2bf24526a9343d951db214.
+@(private = "file")
+UPSCALE_SHADER :: #load("../assets/shaders/NVScaler.glsl")
+// The file mpv reads, in the cache: UPSCALE_COPY_PASS, then the shader. A
+// copy already there is used as is, so the name changes with what's in it.
+@(private = "file")
+UPSCALE_SHADER_NAME :: "NVScaler-1.0.3-lurker.glsl"
+// A pass that draws the luma into a texture of mpv's own, for the scaler to
+// read. Reading the hardware decoder's texture straight (NVDEC, measured with
+// FSRCNNX) turns the picture into black and white blotches. Debanding happens
+// to make this copy, so it only showed when U turned upscaling on with the
+// setting Off. The same condition as the scaler's, so it costs nothing while
+// upscaling is idle.
+@(private = "file")
+UPSCALE_COPY_PASS :: `//!HOOK LUMA
+//!BIND HOOKED
+//!DESC copy the decoder's luma for NVScaler
+//!WHEN OUTPUT.w OUTPUT.h * LUMA.w LUMA.h * / 1.0 >
+
+vec4 hook() {
+	return HOOKED_texOff(0);
+}
+
+`
 
 // Debanding with mpv's default strength, and its sharpest scaler for both the
 // picture and its colour, which Twitch sends at half the resolution.
 @(private = "file")
 BALANCED_OPTIONS :: "deband=yes,scale=ewa_lanczossharp,cscale=ewa_lanczossharp"
 
-// The options for `v`, for this file only; "" for none.
-video_options :: proc(v: Video_Enhancement) -> string {
+// How much bigger than its size the video must be drawn for the upscaling
+// shader to run: the shader's own condition (drawn in more pixels than it has),
+// for the stats to tell when it's idle.
+UPSCALE_MIN_FACTOR :: 1.0
+
+// The options for `v`, for this file only ("" for none), and whether they
+// include the upscaling shader. Allocated with the temp allocator.
+video_options :: proc(v: Video_Enhancement) -> (options: string, upscaling: bool) {
 	switch v {
 	case .Off:
-		return ""
+		return "", false
 	case .Balanced:
-		return BALANCED_OPTIONS
+		return BALANCED_OPTIONS, false
+	case .Upscale:
+		path, ok := upscale_shader_path()
+		if !ok {
+			return BALANCED_OPTIONS, false
+		}
+		// mpv's %length% quoting, should the path have a comma.
+		return fmt.tprintf("%s,glsl-shaders=%%%d%%%s", BALANCED_OPTIONS, len(path), path), true
 	}
-	return ""
+	return "", false
+}
+
+// Turns the upscaling shader on or off for what's playing, for comparing the
+// two on the same picture; the next file gets the setting's again. Returns
+// false if the shader can't be had.
+player_set_upscaling :: proc(p: ^Player, on: bool) -> bool {
+	if !on {
+		player_command(p, {"set", "glsl-shaders", ""})
+		p.upscaling = false
+		return true
+	}
+	path := upscale_shader_path() or_return
+	player_command(p, {"set", "glsl-shaders", strings.clone_to_cstring(path, context.temp_allocator)})
+	p.upscaling = true
+	return true
+}
+
+// The bundled upscaling shader, as a file in the cache for mpv to read, written
+// unless it's there already (cache pruning may have removed it). Allocated with
+// the temp allocator.
+@(private = "file")
+upscale_shader_path :: proc() -> (path: string, ok: bool) {
+	if !UPSCALE_SUPPORTED {
+		return "", false
+	}
+	dir := cache_dir() or_return
+	joined, err := filepath.join({dir, UPSCALE_SHADER_NAME}, context.temp_allocator)
+	if err != nil {
+		return "", false
+	}
+	if !os.exists(joined) {
+		cache_store(joined, transmute([]byte)strings.concatenate({UPSCALE_COPY_PASS, string(UPSCALE_SHADER)}, context.temp_allocator))
+	}
+	if !os.exists(joined) {
+		log.warn("can't write the upscaling shader: upscaling is off")
+		return "", false
+	}
+	return joined, true
 }
 
 // Plays live stream `url`. With `low_latency`, mpv buffers as little as it can, or
@@ -300,9 +394,11 @@ player_load :: proc(p: ^Player, url: string, low_latency := false, buffer_ms := 
 		}
 		append(&options, cache, LOW_LATENCY_OPTIONS)
 	}
-	if v := video_options(video); v != "" {
+	v, upscaling := video_options(video)
+	if v != "" {
 		append(&options, v)
 	}
+	p.upscaling = upscaling
 	load_with_options(p, url, options[:])
 }
 
@@ -335,9 +431,11 @@ player_load_at :: proc(p: ^Player, url: string, start: f64, online_segments := f
 		whitelist :: "protocol_whitelist=[file,http,https,tcp,tls,crypto]"
 		append(&options, fmt.tprintf("demuxer-lavf-o-add=%%%d%%%s", len(whitelist), whitelist))
 	}
-	if v := video_options(video); v != "" {
+	v, upscaling := video_options(video)
+	if v != "" {
 		append(&options, v)
 	}
+	p.upscaling = upscaling
 	load_with_options(p, url, options[:])
 }
 

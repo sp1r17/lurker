@@ -203,6 +203,25 @@ App :: struct {
 	points:              Points,
 }
 
+// OpenGL 4.3 where there is one, for the Upscale setting's compute shader:
+// NVIDIA's driver gives exactly the version asked for, and mpv runs compute
+// shaders only with GLSL 4.30. Otherwise 3.3, all Lurker's own drawing needs;
+// macOS has no 4.3.
+@(private = "file")
+create_gl_context :: proc(window: ^sdl.Window) -> sdl.GLContext {
+	if UPSCALE_SUPPORTED {
+		sdl.GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 4)
+		sdl.GL_SetAttribute(.CONTEXT_MINOR_VERSION, 3)
+		if c := sdl.GL_CreateContext(window); c != nil {
+			return c
+		}
+		log.infof("no OpenGL 4.3 (%s): upscaling won't run", sdl.GetError())
+	}
+	sdl.GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 3)
+	sdl.GL_SetAttribute(.CONTEXT_MINOR_VERSION, 3)
+	return sdl.GL_CreateContext(window)
+}
+
 // Opens the window on the browse screen, or watching `channel` if it's not "".
 run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil) -> bool {
 	// Matches the installed desktop file, so the desktop finds its icon and name:
@@ -215,8 +234,6 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	}
 	defer sdl.Quit()
 
-	sdl.GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 3)
-	sdl.GL_SetAttribute(.CONTEXT_MINOR_VERSION, 3)
 	sdl.GL_SetAttribute(.CONTEXT_PROFILE_MASK, i32(transmute(u32)sdl.GL_CONTEXT_PROFILE_CORE))
 
 	window := sdl.CreateWindow(APP_NAME, 1280 + CHAT_WIDTH, 720, {.OPENGL, .RESIZABLE, .HIGH_PIXEL_DENSITY, .BORDERLESS})
@@ -230,7 +247,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 		sdl.DestroySurface(icon)
 	}
 
-	gl_context := sdl.GL_CreateContext(window)
+	gl_context := create_gl_context(window)
 	if gl_context == nil {
 		log.errorf("can't create OpenGL context: %s", sdl.GetError())
 		return false
