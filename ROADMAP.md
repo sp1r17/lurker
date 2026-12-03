@@ -97,7 +97,6 @@ README, and rely on.
 
 Left over from 0.14:
 
-- Test window moving, resizing and fullscreen on GNOME (it starts and plays)
 - More testing on Windows, and taking the "new and hasn't had much testing"
   note out of the README once it's earned
 - See working live what couldn't be tested yet: claiming a bonus and a finished
