@@ -320,7 +320,7 @@ draw_emote_panel :: proc(app: ^App, p: ^Chat_Pane) {
 	small := BROWSE_CARD_TEXT_SIZE * scale
 	pad := CHAT_PADDING * scale
 
-	hovered := in_rect(p.emote_button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, p.emote_button)
 	draw_rect(r, p.emote_button, BROWSE_ACCENT if p.emote_panel else (BROWSE_CARD_HOVER if hovered else INPUT_BACKGROUND))
 	draw_centered(r, .Bold, size, p.emote_button, ":)", CHAT_TEXT)
 	if !p.emote_panel {
@@ -384,7 +384,8 @@ draw_emote_panel :: proc(app: ^App, p: ^Chat_Pane) {
 			row, col := i / cols, i % cols
 			rect := Rect{panel.x + pad / 2 + f32(col) * cell, y + f32(row) * cell, cell, cell}
 			append(&p.emote_cells, Emote_Cell{rect, index + i})
-			if in_rect(rect, app.mouse.x, app.mouse.y) && in_rect(list, app.mouse.x, app.mouse.y) {
+			focused := focusable(app, rect)
+			if focused || (in_rect(rect, app.mouse.x, app.mouse.y) && in_rect(list, app.mouse.x, app.mouse.y)) {
 				draw_rect(r, rect, MENU_HOVER)
 				hover_name, hover_label = item.name, s.label
 			}

@@ -748,7 +748,7 @@ draw_extras :: proc(app: ^App) {
 		draw_rect(r, bar, VIEWERS_BACKGROUND)
 		x.close = {bar.x + bar.w - bar_h, bar.y, bar_h, bar_h}
 		draw_text(r, .Bold, size, bar.x + 8 * scale, bar.y + 5 * scale, fit_text(r, .Bold, size, x.channel, bar.w - bar_h - 16 * scale), BROWSE_TEXT)
-		on_close := in_rect(x.close, app.mouse.x, app.mouse.y)
+		on_close := hover(app, x.close)
 		draw_centered(r, .Bold, size * 1.3, x.close, "×", BROWSE_TEXT if on_close else BROWSE_DIM_TEXT)
 	}
 	if controls_visible(app) {

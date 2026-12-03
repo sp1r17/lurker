@@ -802,7 +802,7 @@ draw_chat_banner :: proc(app: ^App, emotes: ^Emotes, rect: Rect) {
 		area := Rect{rect.x, y, rect.w, it.height}
 		if it.toggleable {
 			b.item_rects[item] = area
-			hovered := in_rect(area, app.mouse.x, app.mouse.y)
+			hovered := hover(app, area)
 			if hovered {
 				draw_rect(r, area, CHAT_BANNER_HOVER)
 			}
@@ -866,7 +866,7 @@ draw_chat_banner :: proc(app: ^App, emotes: ^Emotes, rect: Rect) {
 				}
 				// A choice to vote for is a button; one voted for is outlined.
 				if poll_votable(app, i) {
-					if in_rect(bar, app.mouse.x, app.mouse.y) {
+					if hover(app, bar) {
 						draw_rect(r, bar, BET_BUTTON)
 					}
 					append(&b.bet.hits, Bet_Hit{bar, .Vote, i})

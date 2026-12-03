@@ -148,7 +148,7 @@ draw_window_controls :: proc(app: ^App, right, top: f32) -> (left: f32) {
 	for control in Window_Control {
 		rect := Rect{x + f32(int(control)) * size.x, top, size.x, size.y}
 		app.window_buttons[control] = rect
-		if in_rect(rect, app.mouse.x, app.mouse.y) {
+		if hover(app, rect) {
 			draw_rect(r, rect, CLOSE_BUTTON_HOVER if control == .Close else WINDOW_BUTTON_HOVER)
 		}
 		// Icons drawn from rects stay crisp at any scale.

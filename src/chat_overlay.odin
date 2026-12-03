@@ -84,7 +84,7 @@ watch_toggle_overlay :: proc(app: ^App) {
 draw_overlay_button :: proc(app: ^App, button: Rect) {
 	r := &app.assets.renderer
 	scale := app.scale
-	hovered := in_rect(button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, button)
 	color := BROWSE_TEXT if hovered else BROWSE_DIM_TEXT
 	line := max(1, math.round(scale))
 	icon := Rect{button.x + button.w / 2 - 7 * scale, button.y + button.h / 2 - 5 * scale, 14 * scale, 10 * scale}

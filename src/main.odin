@@ -158,6 +158,8 @@ App :: struct {
 	menu_rect_next:  Rect,
 	mouse_under_menu: bool,
 	real_mouse:      [2]f32,
+	// Keyboard navigation (focus.odin).
+	focus:           Focus,
 	// Dragging the borderless window (see window.odin).
 	wayland_drag:    Wayland_Drag,
 	wayland_drag_ok: bool,
@@ -178,6 +180,11 @@ App :: struct {
 	whispers:            Whispers,
 	// The keyboard shortcut list (?) is showing (shortcuts.odin).
 	shortcuts_open:      bool,
+	// How far the list is scrolled, and how far it can be, in pixels, and a
+	// line's height, from its last draw: it scrolls when it doesn't fit.
+	shortcuts_scroll:    f32,
+	shortcuts_max:       f32,
+	shortcuts_line:      f32,
 	text_size_wheel:     f32,
 	// Whether the window has the keyboard focus: mentions arriving without it
 	// count as unread.
@@ -341,6 +348,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 	defer mention_sound_close(&app.mention_alert)
 	defer points_destroy(&app.points)
 	defer sign_in_destroy(&app.sign_in)
+	defer delete(app.focus.targets)
 	defer if app.screen == .Watch {
 		watch_stop(&app)
 	}
@@ -487,8 +495,11 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 	case e.type == .KEY_DOWN && showing(app) == .Browse && settings_typing(&app.browse):
 		settings_key(app, e.key)
 		redraw^ = true
+	case e.type == .KEY_DOWN && focus_key(app, e.key):
+		redraw^ = true
 	case e.type == .KEY_DOWN && is_question_key(e.key):
 		app.shortcuts_open = true
+		app.shortcuts_scroll = 0
 		redraw^ = true
 	case e.type == .KEY_DOWN:
 		// A key the user moved an action to, as that action's own key.
@@ -568,6 +579,7 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		redraw^ = true
 	case e.type == .MOUSE_MOTION:
 		app.mouse = {e.motion.x * density, e.motion.y * density}
+		focus_mouse_moved(app, app.mouse.x, app.mouse.y)
 		if .LEFT in e.motion.state {
 			window_drag_motion(app, app.mouse.x, app.mouse.y)
 			chat_overlay_drag_motion(app, app.mouse.x, app.mouse.y)
@@ -596,6 +608,11 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		}
 	case e.type == .MOUSE_WHEEL:
 		x, y := e.wheel.mouse_x * density, e.wheel.mouse_y * density
+		if app.shortcuts_open {
+			shortcuts_scroll_by(app, -e.wheel.y * BROWSE_SCROLL_STEP * app.scale)
+			redraw^ = true
+			break
+		}
 		if sdl.GetModState() & SHORTCUT_MOD != {} {
 			// Ctrl+wheel sizes the text, a step per notch (touchpads scroll in
 			// fractions, which add up).
@@ -608,26 +625,13 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 			redraw^ = true
 			break
 		}
-		switch showing(app) {
-		case .Watch:
-			watch_scroll(app, x, y, e.wheel.y)
-			redraw^ = true
-		case .Browse:
-			browse_scroll(&app.browse, e.wheel.y, app.scale)
-			app.browse.hovered = browse_card_at(&app.browse, x, y)
-			redraw^ = true
-		}
+		app.focus.active = false
+		wheel_at(app, x, y, e.wheel.y)
+		redraw^ = true
 	case e.type == .MOUSE_BUTTON_UP:
 		app.drag_armed = false
 		if e.button.button == sdl.BUTTON_LEFT {
-			chat_overlay_release(app)
-			settings_window_release(app)
-			if showing(app) == .Watch {
-				for p in app.watch.panes {
-					chat_select_release(&p.view)
-				}
-			}
-			chat_overlay_update_cursor(app)
+			left_release(app)
 			redraw^ = true
 		}
 	case e.type == .MOUSE_BUTTON_DOWN:
@@ -655,22 +659,9 @@ handle_event :: proc(app: ^App, e: sdl.Event, redraw: ^bool) -> bool {
 		if e.button.button != sdl.BUTTON_LEFT {
 			return true
 		}
-		x, y := e.button.x * density, e.button.y * density
+		app.focus.active = false
+		left_press(app, e.button.x * density, e.button.y * density, e.button.clicks)
 		redraw^ = true
-		// Under the chats over the video, they're covered: the chats take it.
-		if !(showing(app) == .Watch && (on_chat_overlay(app, x, y) || on_settings_window(app, x, y))) && window_controls_click(app, x, y) {
-			return true
-		}
-		window_press(app, x, y, e.button.clicks)
-		switch showing(app) {
-		case .Watch:
-			watch_click(app, x, y)
-			redraw^ = true
-		case .Browse:
-			if !mini_player_click(app, x, y) {
-				browse_click(app, x, y)
-			}
-		}
 	case u32(e.type) == app.eventsub_event:
 		eventsub_events_arrived(app)
 		redraw^ = true
@@ -866,6 +857,48 @@ in_rect :: proc(r: Rect, x, y: f32) -> bool {
 	return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
 }
 
+// The wheel turned `wheel_y` notches with the mouse at (x, y), in pixels; also
+// how the keyboard scrolls (focus.odin).
+wheel_at :: proc(app: ^App, x, y, wheel_y: f32) {
+	switch showing(app) {
+	case .Watch:
+		watch_scroll(app, x, y, wheel_y)
+	case .Browse:
+		browse_scroll(&app.browse, wheel_y, app.scale)
+		app.browse.hovered = browse_card_at(&app.browse, x, y)
+	}
+}
+
+// A left press at (x, y), in pixels, with `clicks` for a double-click; also how
+// Enter clicks what the keyboard focused (focus.odin).
+left_press :: proc(app: ^App, x, y: f32, clicks: u8) {
+	// Under the chats over the video, they're covered: the chats take it.
+	if !(showing(app) == .Watch && (on_chat_overlay(app, x, y) || on_settings_window(app, x, y))) && window_controls_click(app, x, y) {
+		return
+	}
+	window_press(app, x, y, clicks)
+	switch showing(app) {
+	case .Watch:
+		watch_click(app, x, y)
+	case .Browse:
+		if !mini_player_click(app, x, y) {
+			browse_click(app, x, y)
+		}
+	}
+}
+
+// The left button let go.
+left_release :: proc(app: ^App) {
+	chat_overlay_release(app)
+	settings_window_release(app)
+	if showing(app) == .Watch {
+		for p in app.watch.panes {
+			chat_select_release(&p.view)
+		}
+	}
+	chat_overlay_update_cursor(app)
+}
+
 draw :: proc(app: ^App) {
 	a := &app.assets
 	w, h: i32
@@ -895,6 +928,7 @@ draw :: proc(app: ^App) {
 			app.mouse = {-1, -1}
 		}
 		renderer_begin(&a.renderer, w, h)
+		focus_begin(app)
 		gl.ClearColor(0, 0, 0, 1)
 		gl.Clear(gl.COLOR_BUFFER_BIT)
 		switch showing(app) {
@@ -906,12 +940,16 @@ draw :: proc(app: ^App) {
 		}
 		draw_text_size_osd(app, screen)
 		draw_shortcuts(app, screen)
+		draw_focus_ring(app, screen)
 		app.mouse = mouse
 		settled := app.menu_rect_next == app.menu_rect
 		app.menu_rect = app.menu_rect_next
 		if renderer_end(&a.renderer) && settled {
 			break
 		}
+	}
+	if focus_settle(app, screen) {
+		a.next_frame_ms = 0
 	}
 	sdl.GL_SwapWindow(app.window)
 	player_report_swap(&app.player)

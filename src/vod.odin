@@ -369,7 +369,7 @@ draw_notice :: proc(app: ^App, label: string) -> Rect {
 	v := w.video_rect
 	top := v.y + (stream_info_height(app) if controls_visible(app) else 0) + 16 * scale
 	notice := Rect{v.x + (v.w - lw) / 2 - pad, top, lw + 2 * pad, lh + 2 * pad}
-	hovered := in_rect(notice, app.mouse.x, app.mouse.y)
+	hovered := hover(app, notice)
 	draw_rect(r, notice, MENU_HOVER if hovered else CHAT_TOGGLE_BACKGROUND)
 	draw_text(r, .Bold, size, notice.x + pad, notice.y + pad, label, BROWSE_TEXT)
 	return notice
@@ -480,13 +480,13 @@ draw_vod_offer :: proc(app: ^App, video: Rect) {
 	x := cx - (watch_w + (gap if found else 0) + videos_w) / 2
 	if found {
 		w.vod_button = {x, y, watch_w, bh}
-		hovered := in_rect(w.vod_button, app.mouse.x, app.mouse.y)
+		hovered := hover(app, w.vod_button)
 		draw_rect(r, w.vod_button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
 		draw_centered(r, .Bold, size, w.vod_button, watch_label, BROWSE_TEXT)
 		x += watch_w + gap
 	}
 	w.videos_button = {x, y, videos_w, bh}
-	hovered := in_rect(w.videos_button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, w.videos_button)
 	draw_rect(r, w.videos_button, BROWSE_CARD_HOVER if hovered else BROWSE_PLACEHOLDER)
 	draw_centered(r, .Bold, size, w.videos_button, videos_label, BROWSE_TEXT)
 }
@@ -525,7 +525,7 @@ draw_vod_seek :: proc(app: ^App, right: f32) {
 	panel := Rect{v.x + pad, v.y + v.h - pad - lh - 12 * scale, cw + 24 * scale, lh + 12 * scale}
 	// Clicking the time changes the speed.
 	w.speed_button = panel
-	draw_rect(r, panel, MENU_HOVER if in_rect(panel, app.mouse.x, app.mouse.y) else CHAT_TOGGLE_BACKGROUND)
+	draw_rect(r, panel, MENU_HOVER if hover(app, panel) else CHAT_TOGGLE_BACKGROUND)
 	draw_text(r, .Bold, size, panel.x + 12 * scale, panel.y + 6 * scale, clock, BROWSE_TEXT)
 
 	// The bar between the time and the Chapters (or quality) button; taller than it

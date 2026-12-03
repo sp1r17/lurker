@@ -637,7 +637,7 @@ draw_controls :: proc(app: ^App) {
 	bh := lh + pad
 	v := w.video_rect
 	w.quality_button = {v.x + v.w - bw - 16 * scale, v.y + v.h - bh - 16 * scale, bw, bh}
-	hovered := in_rect(w.quality_button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, w.quality_button)
 	draw_rect(r, w.quality_button, MENU_HOVER if hovered || w.quality_menu else CHAT_TOGGLE_BACKGROUND)
 	b := w.quality_button
 	draw_text(r, .Bold, size, b.x + pad, b.y + (b.h - lh) / 2, label, BROWSE_TEXT)
@@ -651,7 +651,7 @@ draw_controls :: proc(app: ^App) {
 		view := "Grid" if app.layout.multi_view == .Grid else "One large"
 		view_w := text_width(r, .Bold, size, view) + 2 * pad
 		w.view_button = {right - 8 * scale - view_w, b.y, view_w, b.h}
-		draw_rect(r, w.view_button, MENU_HOVER if in_rect(w.view_button, app.mouse.x, app.mouse.y) else CHAT_TOGGLE_BACKGROUND)
+		draw_rect(r, w.view_button, MENU_HOVER if hover(app, w.view_button) else CHAT_TOGGLE_BACKGROUND)
 		draw_centered(r, .Bold, size, w.view_button, view, BROWSE_TEXT)
 		right = w.view_button.x
 	}
@@ -713,7 +713,7 @@ draw_menu_item :: proc(app: ^App, item: Rect, label: string, checked: bool, colo
 	scale := app.scale
 	size := BROWSE_CARD_TEXT_SIZE * scale
 	pad := 12 * scale
-	if in_rect(item, app.mouse.x, app.mouse.y) {
+	if hover(app, item) {
 		draw_rect(r, item, MENU_HOVER)
 	}
 	lh := line_height(r, .Regular, size)
@@ -1316,7 +1316,7 @@ draw_watch :: proc(app: ^App) {
 		// lately, or is on the tab itself.
 		size := SHOW_CHAT_TAB * scale
 		tab := Rect{video.w - size.x, (video.h - size.y) / 2, size.x, size.y}
-		hovered := in_rect(tab, app.mouse.x, app.mouse.y)
+		hovered := hover(app, tab)
 		// Unread mentions keep it showing, with their count.
 		unread := 0
 		for p in w.panes {
@@ -1341,7 +1341,7 @@ draw_watch :: proc(app: ^App) {
 	// "»" at the first header's left end hides the chats.
 	h := w.panes[0].header_rect
 	w.hide_button = {h.x, h.y, h.h, h.h}
-	hovered := in_rect(w.hide_button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, w.hide_button)
 	draw_centered(r, .Bold, 18 * scale, w.hide_button, "»", BROWSE_TEXT if hovered else BROWSE_DIM_TEXT)
 	// Beside it, the button putting them over the video or back beside it.
 	w.overlay_button = {h.x + h.h, h.y, h.h, h.h}

@@ -818,7 +818,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	} else {
 		b.back_button = {content.x + pad / 2, content.y + pad / 2, button_w, heading_h}
 	}
-	if in_rect(b.back_button, app.mouse.x, app.mouse.y) {
+	if hover(app, b.back_button) {
 		draw_rect(r, b.back_button, BROWSE_CARD_HOVER)
 	}
 	draw_centered(r, .Bold, tab_size * (1.2 if floating else 1.6), b.back_button, "×" if floating else "‹", BROWSE_TEXT)
@@ -1021,9 +1021,13 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	visible :: proc(rect, area: Rect) -> bool {
 		return rect.y + rect.h >= area.y && rect.y <= area.y + area.h
 	}
-	// The row under the mouse, and what its setting does.
+	// The row under the mouse, or with the keyboard's focus, and what its
+	// setting does.
 	tip, tip_row := "", Rect{}
 	hovering :: proc(app: ^App, row, area: Rect) -> bool {
+		if focus_within(app, row) {
+			return true
+		}
 		return in_rect(area, app.mouse.x, app.mouse.y) && in_rect(row, app.mouse.x, app.mouse.y)
 	}
 
@@ -1058,7 +1062,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			value := fit_text(r, .Regular, text_size, setting_value(app, c), max(row.w - label_w - 2 * row_pad - 24 * scale, 0))
 			vw := text_width(r, .Regular, text_size, value)
 			button := Rect{row.x + row.w - row_pad - vw, row.y + (row.h - lh_text) / 2, vw, lh_text}
-			hovered := in_rect(button, app.mouse.x, app.mouse.y)
+			hovered := hover(app, button)
 			draw_text(r, .Regular, text_size, button.x, button.y, value, BROWSE_TEXT if hovered else BROWSE_ACCENT)
 			if visible(row, rest) {
 				p.choices[c] = button
@@ -1098,7 +1102,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 				value = fit_text(r, .Regular, text_size, value, max(row.w - label_w - 2 * row_pad - 24 * scale, 0))
 				vw := text_width(r, .Regular, text_size, value)
 				button := Rect{row.x + row.w - row_pad - vw, row.y + (row.h - lh_text) / 2, vw, lh_text}
-				hovered := in_rect(button, app.mouse.x, app.mouse.y)
+				hovered := hover(app, button)
 				draw_text(r, .Regular, text_size, button.x, button.y, value, BROWSE_TEXT if hovered || waiting else BROWSE_ACCENT)
 				if visible(row, rest) {
 					p.shortcuts[a] = button
@@ -1119,7 +1123,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			vw := text_width(r, .Bold, text_size, "200%") + 16 * scale
 			smaller := Rect{larger.x - vw - bw, larger.y, bw, bh}
 			for button, i in ([2]Rect{smaller, larger}) {
-				hovered := in_rect(button, app.mouse.x, app.mouse.y)
+				hovered := hover(app, button)
 				draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
 				draw_centered(r, .Bold, text_size, button, "−" if i == 0 else "+", BROWSE_TEXT)
 			}
@@ -1140,7 +1144,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			label := language_setting_label(app)
 			lw := text_width(r, .Regular, text_size, label)
 			button := Rect{row.x + row.w - row_pad - lw, row.y + (row.h - lh_text) / 2, lw, lh_text}
-			hovered := in_rect(button, app.mouse.x, app.mouse.y) || b.language_menu.open
+			hovered := hover(app, button) || b.language_menu.open
 			draw_text(r, .Regular, text_size, button.x, button.y, label, BROWSE_TEXT if hovered else BROWSE_ACCENT)
 			if visible(row, rest) {
 				b.language_button = button
@@ -1160,6 +1164,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			if !visible(p.boxes[list], rest) {
 				p.boxes[list] = {}
 			}
+			focusable(app, p.boxes[list])
 			if hovering(app, row, rest) {
 				tip, tip_row = l.tip, row
 			}
@@ -1184,7 +1189,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 				button := remove_button(app, entry, label)
 				p.remove[list][i] = button
 				draw_rect(r, entry, BROWSE_PLACEHOLDER)
-				hovered := in_rect(button, app.mouse.x, app.mouse.y)
+				hovered := hover(app, button)
 				draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
 				draw_centered(r, .Bold, text_size, button, label, BROWSE_TEXT)
 				tw := button.x - 12 * scale - (entry.x + row_pad)
@@ -1194,7 +1199,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 					side := button.h
 					swatch := Rect{button.x - 10 * scale - side, button.y, side, side}
 					p.swatches[list][i] = swatch
-					if in_rect(swatch, app.mouse.x, app.mouse.y) {
+					if hover(app, swatch) {
 						draw_rect(r, {swatch.x - 2 * scale, swatch.y - 2 * scale, swatch.w + 4 * scale, swatch.h + 4 * scale}, BROWSE_TEXT)
 					}
 					draw_rect(r, swatch, highlight_swatch(colors[i].color))
@@ -1210,7 +1215,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			// A purple button, at `rect`.
 			account_button :: proc(app: ^App, rect: Rect, label: string, size: f32) {
 				r := &app.assets.renderer
-				hovered := in_rect(rect, app.mouse.x, app.mouse.y)
+				hovered := hover(app, rect)
 				draw_rect(r, rect, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
 				draw_centered(r, .Bold, size, rect, label, BROWSE_TEXT)
 			}
@@ -1304,7 +1309,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			}
 			folder := remove_button(app, row, "Open folder")
 			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, fit_text(r, .Regular, name_size, where_, folder.x - 8 * scale - (row.x + row_pad)), BROWSE_TEXT)
-			hovered := in_rect(folder, app.mouse.x, app.mouse.y)
+			hovered := hover(app, folder)
 			draw_rect(r, folder, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
 			draw_centered(r, .Bold, text_size, folder, "Open folder", BROWSE_TEXT)
 			if visible(row, rest) {
@@ -1322,7 +1327,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			copy_w := remove_button(app, row, "Copy log").w
 			copy := Rect{folder.x - 8 * scale - copy_w, folder.y, copy_w, folder.h}
 			for button, i in ([2]Rect{copy, folder}) {
-				hovered := in_rect(button, app.mouse.x, app.mouse.y)
+				hovered := hover(app, button)
 				draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
 				draw_centered(r, .Bold, text_size, button, copy_label if i == 0 else "Open log folder", BROWSE_TEXT)
 			}
@@ -1404,7 +1409,7 @@ draw_switch :: proc(app: ^App, right, mid_y: f32, on: bool) -> Rect {
 	h := line_height(r, .Bold, BROWSE_CARD_TEXT_SIZE * scale) + 4 * scale
 	w := 2 * h
 	track := Rect{right - w, mid_y - h / 2, w, h}
-	hovered := in_rect(track, app.mouse.x, app.mouse.y)
+	hovered := hover(app, track)
 	color := SIGN_IN_BUTTON if on else USER_CARD_BORDER
 	if hovered {
 		color = SIGN_IN_BUTTON_HOVER if on else MENU_HOVER

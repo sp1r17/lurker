@@ -234,6 +234,7 @@ draw_offline_section :: proc(app: ^App, x, y, width: f32, content: Rect) {
 	for c, i in o.channels {
 		tile := Rect{x + f32(i % columns) * (tile_w + gap), y + heading_h + f32(i / columns) * (tile_h + gap), tile_w, tile_h}
 		append(&b.cards, tile)
+		focusable(app, tile)
 		if tile.y > content.y + content.h || tile.y + tile.h < content.y {
 			continue
 		}
