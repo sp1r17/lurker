@@ -637,7 +637,7 @@ draw_controls :: proc(app: ^App) {
 	bh := lh + pad
 	v := w.video_rect
 	w.quality_button = {v.x + v.w - bw - 16 * scale, v.y + v.h - bh - 16 * scale, bw, bh}
-	hovered := in_rect(w.quality_button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, w.quality_button)
 	draw_rect(r, w.quality_button, MENU_HOVER if hovered || w.quality_menu else CHAT_TOGGLE_BACKGROUND)
 	b := w.quality_button
 	draw_text(r, .Bold, size, b.x + pad, b.y + (b.h - lh) / 2, label, BROWSE_TEXT)
@@ -651,7 +651,7 @@ draw_controls :: proc(app: ^App) {
 		view := "Grid" if app.layout.multi_view == .Grid else "One large"
 		view_w := text_width(r, .Bold, size, view) + 2 * pad
 		w.view_button = {right - 8 * scale - view_w, b.y, view_w, b.h}
-		draw_rect(r, w.view_button, MENU_HOVER if in_rect(w.view_button, app.mouse.x, app.mouse.y) else CHAT_TOGGLE_BACKGROUND)
+		draw_rect(r, w.view_button, MENU_HOVER if hover(app, w.view_button) else CHAT_TOGGLE_BACKGROUND)
 		draw_centered(r, .Bold, size, w.view_button, view, BROWSE_TEXT)
 		right = w.view_button.x
 	}
@@ -663,10 +663,13 @@ draw_controls :: proc(app: ^App) {
 
 	// The qualities, a divider, then the low latency, raid, stats and streamer
 	// mode switches, and all the settings when signed in.
-	// Grows with the text size, to fit its labels.
-	item_h := MENU_ITEM_HEIGHT * scale * r.text_scale
 	divider := 9 * scale
 	choices, items := quality_choices(watch_quality(app), w.qualities)
+	extras := 5 if app.signed_in else 4
+	// Grows with the text size, to fit its labels, as far as there's room above
+	// the button.
+	top := 8 * scale
+	item_h := menu_item_height(app, items + extras, divider, w.quality_button.y - 6 * scale - top)
 	w.quality_choices = choices
 	labels: [len(choices)]string
 	menu_w := max(MENU_WIDTH * scale * r.text_scale, bw)
@@ -680,9 +683,8 @@ draw_controls :: proc(app: ^App) {
 		lh_regular := line_height(r, .Regular, size)
 		menu_w = max(menu_w, text_width(r, .Bold, size, labels[i]) + 2 * pad + lh_regular * 0.55 + 8 * scale)
 	}
-	extras := 5 if app.signed_in else 4
 	menu_h := item_h * f32(items + extras) + divider
-	menu := Rect{w.quality_button.x + w.quality_button.w - menu_w, w.quality_button.y - 6 * scale - menu_h, menu_w, menu_h}
+	menu := Rect{w.quality_button.x + w.quality_button.w - menu_w, max(w.quality_button.y - 6 * scale - menu_h, top), menu_w, menu_h}
 	hidden := menu_hover_begin(app, menu)
 	defer menu_hover_end(app, hidden)
 	draw_rect(r, menu, USER_CARD_BACKGROUND)
@@ -708,12 +710,26 @@ draw_controls :: proc(app: ^App) {
 	}
 }
 
+// The height of a menu's items: MENU_ITEM_HEIGHT, grown with the text, but
+// less when `count` of them and `extra` (dividers) wouldn't fit in `room`, as
+// with large text in a small window. Never less than a line of text.
+menu_item_height :: proc(app: ^App, count: int, extra, room: f32) -> f32 {
+	r := &app.assets.renderer
+	scale := app.scale
+	item_h := MENU_ITEM_HEIGHT * scale * r.text_scale
+	if count <= 0 {
+		return item_h
+	}
+	least := line_height(r, .Regular, BROWSE_CARD_TEXT_SIZE * scale) + 4 * scale
+	return max(min(item_h, (room - extra) / f32(count)), least)
+}
+
 draw_menu_item :: proc(app: ^App, item: Rect, label: string, checked: bool, color := BROWSE_TEXT) {
 	r := &app.assets.renderer
 	scale := app.scale
 	size := BROWSE_CARD_TEXT_SIZE * scale
 	pad := 12 * scale
-	if in_rect(item, app.mouse.x, app.mouse.y) {
+	if hover(app, item) {
 		draw_rect(r, item, MENU_HOVER)
 	}
 	lh := line_height(r, .Regular, size)
@@ -1316,7 +1332,7 @@ draw_watch :: proc(app: ^App) {
 		// lately, or is on the tab itself.
 		size := SHOW_CHAT_TAB * scale
 		tab := Rect{video.w - size.x, (video.h - size.y) / 2, size.x, size.y}
-		hovered := in_rect(tab, app.mouse.x, app.mouse.y)
+		hovered := hover(app, tab)
 		// Unread mentions keep it showing, with their count.
 		unread := 0
 		for p in w.panes {
@@ -1341,7 +1357,7 @@ draw_watch :: proc(app: ^App) {
 	// "»" at the first header's left end hides the chats.
 	h := w.panes[0].header_rect
 	w.hide_button = {h.x, h.y, h.h, h.h}
-	hovered := in_rect(w.hide_button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, w.hide_button)
 	draw_centered(r, .Bold, 18 * scale, w.hide_button, "»", BROWSE_TEXT if hovered else BROWSE_DIM_TEXT)
 	// Beside it, the button putting them over the video or back beside it.
 	w.overlay_button = {h.x + h.h, h.y, h.h, h.h}

@@ -1263,7 +1263,7 @@ draw_browse_header :: proc(app: ^App, screen: Rect) {
 		label := "Settings"
 		lw := text_width(r, .Regular, text_size, label)
 		b.settings_button = {right - lw, text_y, lw, line_height(r, .Regular, text_size)}
-		hovered := in_rect(b.settings_button, app.mouse.x, app.mouse.y) || b.view == .Settings
+		hovered := hover(app, b.settings_button) || b.view == .Settings
 		draw_text(r, .Regular, text_size, b.settings_button.x, text_y, label, BROWSE_TEXT if hovered else BROWSE_ACCENT)
 		// Not the account's name in streamer mode.
 		login := "R to refresh  ·  " if streamer_active(app) else fmt.tprintf("R to refresh  ·  %s  ·  ", app.auth.login)
@@ -1279,7 +1279,7 @@ draw_browse_header :: proc(app: ^App, screen: Rect) {
 		right -= text_width(r, .Regular, text_size, sep)
 		draw_text(r, .Regular, text_size, right, text_y, sep, BROWSE_DIM_TEXT)
 		b.sort_button = {right - lw, text_y, lw, line_height(r, .Regular, text_size)}
-		hovered := in_rect(b.sort_button, app.mouse.x, app.mouse.y)
+		hovered := hover(app, b.sort_button)
 		draw_text(r, .Regular, text_size, b.sort_button.x, text_y, label, BROWSE_TEXT if hovered else BROWSE_ACCENT)
 		right = b.sort_button.x
 	}
@@ -1306,7 +1306,7 @@ draw_browse_header :: proc(app: ^App, screen: Rect) {
 		cw := text_width(r, .Regular, text_size, count) + 6 * scale if count != "" else 0
 		b.tabs[view] = {x - 8 * scale, 0, lw + cw + 16 * scale, header_h}
 		shown := b.view == view || (view == .Categories && (b.view == .Followed_Categories || b.view == .Category))
-		hovered := in_rect(b.tabs[view], app.mouse.x, app.mouse.y)
+		hovered := hover(app, b.tabs[view])
 		draw_text(r, .Bold, tab_size, x, tab_y, label, BROWSE_TEXT if shown || hovered else BROWSE_DIM_TEXT)
 		if count != "" {
 			draw_text(r, .Regular, text_size, x + lw + 6 * scale, text_y, count, BROWSE_DIM_TEXT)
@@ -1395,6 +1395,7 @@ draw_stream_list :: proc(app: ^App, l: ^Stream_List, content: Rect, empty_messag
 			card_h,
 		}
 		append(&b.cards, card)
+		focusable(app, card)
 		if card.y > content.y + content.h || card.y + card.h < content.y {
 			continue
 		}
@@ -1557,7 +1558,7 @@ draw_category :: proc(app: ^App, content: Rect) {
 	y := content.y + pad / 2 + (heading_h - lh) / 2
 
 	b.back_button = {content.x + pad / 2, content.y + pad / 2, 36 * scale * r.text_scale, heading_h}
-	hovered := in_rect(b.back_button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, b.back_button)
 	if hovered {
 		draw_rect(r, b.back_button, BROWSE_CARD_HOVER)
 	}
@@ -1601,7 +1602,7 @@ draw_categories :: proc(app: ^App, content: Rect) {
 		button := Rect{x, y, w, lh + button_pad}
 		b.section_buttons[i] = button
 		shown := followed == (i == 1)
-		hovered := in_rect(button, app.mouse.x, app.mouse.y)
+		hovered := hover(app, button)
 		draw_rect(r, button, BROWSE_ACCENT if shown else (BROWSE_CARD_HOVER if hovered else BROWSE_PLACEHOLDER))
 		draw_centered(r, .Bold, text_size, button, label, BROWSE_BACKGROUND if shown else BROWSE_TEXT)
 		x += w + 8 * scale
@@ -1713,6 +1714,7 @@ draw_category_sections :: proc(
 			row := i / columns
 			card := Rect{content.x + pad + f32(col) * (card_w + gap), top + f32(row) * (card_h + gap), card_w, card_h}
 			append(&b.cards, card)
+			focusable(app, card)
 			defer index += 1
 			if card.y > content.y + content.h || card.y + card.h < content.y {
 				continue
@@ -1810,6 +1812,7 @@ draw_search :: proc(app: ^App, content: Rect) {
 	for i in 0 ..< rows {
 		row := Rect{content.x + pad, y, list_w, row_h}
 		append(&b.cards, row)
+		focusable(app, row)
 		y += row_h + row_gap
 		if row.y > content.y + content.h || row.y + row.h < content.y {
 			continue
@@ -1859,7 +1862,7 @@ draw_search :: proc(app: ^App, content: Rect) {
 			dot := 8 * scale
 			x += 10 * scale
 			draw_rect(r, {x, ty + (lh_name - dot) / 2, dot, dot}, LIVE_RED)
-			draw_text(r, .Bold, text_size, x + dot + 5 * scale, ty + (lh_name - lh_text) / 2, "LIVE", LIVE_RED)
+			draw_text(r, .Bold, text_size, x + dot + 5 * scale, ty + (lh_name - lh_text) / 2, "LIVE", RED_TEXT)
 			detail = c.title if c.game_name == "" else fmt.tprintf("%s  ·  %s", c.game_name, c.title)
 		}
 		detail_color := BROWSE_DIM_TEXT if !c.is_live else BROWSE_TEXT
@@ -1872,7 +1875,7 @@ draw_search :: proc(app: ^App, content: Rect) {
 	}
 	clip_end(r)
 	// Unfollowing waits for a second click only while the mouse stays on it.
-	if armed := b.unfollow_armed - 1; armed >= 0 && (armed >= len(b.follow_buttons) || !in_rect(b.follow_buttons[armed], app.mouse.x, app.mouse.y)) {
+	if armed := b.unfollow_armed - 1; armed >= 0 && (armed >= len(b.follow_buttons) || !hover(app, b.follow_buttons[armed])) {
 		b.unfollow_armed = 0
 	}
 	// Right under the name, which stays readable.

@@ -3,8 +3,8 @@ package app
 // Themes: Dark (Lurker's own), or Black for OLED screens, with an accent colour
 // for buttons, links, selection and focus. The colours they change are
 // variables (BROWSE_BACKGROUND and the rest) that apply_theme sets; everything
-// else is the same in each. White on each accent's buttons, and its text on
-// the backgrounds, meet WCAG's 4.5:1.
+// else is the same in each. Text meets WCAG's 4.5:1 on every surface of both
+// themes, as does BUTTON_TEXT on each accent's buttons (theme_test.odin).
 
 Theme :: enum {
 	Dark,
@@ -25,6 +25,13 @@ Accent :: enum {
 	Red,
 }
 
+// Labels on filled buttons and badges (the accent's, LIVE_RED, MENTION_BADGE,
+// predictions'): white, as BROWSE_TEXT falls short of 4.5:1 on some of them.
+BUTTON_TEXT :: Color{0xff, 0xff, 0xff, 255}
+// Red text (LIVE, Unfollow, errors): LIVE_RED is too dark to read as text on
+// the dark surfaces, though fine as a dot or behind BUTTON_TEXT.
+RED_TEXT :: Color{0xff, 0x80, 0x80, 255}
+
 // Text in the accent (links, values, tabs), its buttons, and those hovered.
 @(rodata)
 ACCENTS := [Accent]struct {
@@ -40,7 +47,7 @@ ACCENTS := [Accent]struct {
 
 // The surfaces each theme has: what's behind everything, the chat, cards and
 // rows, inputs, menus and popups.
-@(private = "file")
+@(private)
 Surfaces :: struct {
 	browse_background, card_hover, placeholder:         Color,
 	chat_background, chat_header, chat_divider:         Color,
@@ -49,7 +56,7 @@ Surfaces :: struct {
 	following, following_hover:                         Color,
 }
 
-@(private = "file", rodata)
+@(private, rodata)
 SURFACES := [Theme]Surfaces {
 	.Dark = {
 		browse_background = {0x0e, 0x0e, 0x10, 255},

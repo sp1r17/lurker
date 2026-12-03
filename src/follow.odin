@@ -209,7 +209,7 @@ draw_follow_button :: proc(app: ^App, right, mid_y: f32) -> f32 {
 	w := &app.watch
 	w.follow_button = draw_follow_pill(app, right, mid_y, w.follow, w.follow_pending, w.unfollow_armed)
 	// Unfollowing waits for a second click only while the mouse stays on it.
-	w.unfollow_armed &&= in_rect(w.follow_button, app.mouse.x, app.mouse.y)
+	w.unfollow_armed &&= hover(app, w.follow_button)
 	return w.follow_button.x if w.follow_button.w > 0 else right
 }
 
@@ -232,7 +232,7 @@ draw_follow_pill :: proc(app: ^App, right, mid_y: f32, state: Follow_State, pend
 	bw := tw + 24 * scale
 	bh := line_height(r, .Bold, size) + 12 * scale
 	button := Rect{right - bw, mid_y - bh / 2, bw, bh}
-	hovered := in_rect(button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, button)
 	label := labels[0]
 	background := SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON
 	switch {
@@ -242,6 +242,6 @@ draw_follow_pill :: proc(app: ^App, right, mid_y: f32, state: Follow_State, pend
 		label, background = labels[1], FOLLOWING_BUTTON_HOVER if hovered else FOLLOWING_BUTTON
 	}
 	draw_rect(r, button, background)
-	draw_centered(r, .Bold, size, button, label, BROWSE_DIM_TEXT if pending else BROWSE_TEXT)
+	draw_centered(r, .Bold, size, button, label, BROWSE_DIM_TEXT if pending else BUTTON_TEXT)
 	return button
 }

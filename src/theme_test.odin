@@ -1,6 +1,7 @@
 package app
 
 import "core:math"
+import "core:slice"
 import "core:testing"
 
 // The only test that changes the theme's colours, so none race.
@@ -43,17 +44,44 @@ contrast :: proc(a, b: Color) -> f64 {
 	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }
 
-// WCAG's 4.5:1 for every accent: white on its buttons, its text on both themes'
-// backgrounds.
+// The opaque surfaces text is drawn on, in both themes.
+@(private = "file")
+text_surfaces :: proc(theme: Theme) -> []Color {
+	s := SURFACES[theme]
+	return slice.clone([]Color{s.browse_background, s.card_hover, s.placeholder, s.chat_background, s.chat_header, s.picker, s.input, s.menu_hover, {s.card.r, s.card.g, s.card.b, 255}, {s.tooltip.r, s.tooltip.g, s.tooltip.b, 255}}, context.temp_allocator)
+}
+
+// WCAG's 4.5:1 for every accent: BUTTON_TEXT on its buttons, and its text on
+// every surface of both themes.
 @(test)
 accents_are_readable :: proc(t: ^testing.T) {
-	white := Color{255, 255, 255, 255}
+	defer free_all(context.temp_allocator)
 	for a, accent in ACCENTS {
-		testing.expectf(t, contrast(white, a.button) >= 4.5, "%v: white on its button is %.2f", accent, contrast(white, a.button))
-		testing.expectf(t, contrast(white, a.hover) >= 4.5, "%v: white on its hover is %.2f", accent, contrast(white, a.hover))
-		for background in ([]Color{{0x0e, 0x0e, 0x10, 255}, {0, 0, 0, 255}, {0x1f, 0x1f, 0x23, 255}}) {
-			testing.expectf(t, contrast(a.text, background) >= 4.5, "%v: its text on %v is %.2f", accent, background, contrast(a.text, background))
+		testing.expectf(t, contrast(BUTTON_TEXT, a.button) >= 4.5, "%v: button text on its button is %.2f", accent, contrast(BUTTON_TEXT, a.button))
+		testing.expectf(t, contrast(BUTTON_TEXT, a.hover) >= 4.5, "%v: button text on its hover is %.2f", accent, contrast(BUTTON_TEXT, a.hover))
+		for theme in Theme {
+			for background in text_surfaces(theme) {
+				testing.expectf(t, contrast(a.text, background) >= 4.5, "%v: its text on %v is %.2f", accent, background, contrast(a.text, background))
+			}
 		}
+	}
+}
+
+// WCAG's 4.5:1 for the text colours the themes don't change, on every surface,
+// and for BUTTON_TEXT on the fills it's drawn on besides the accent's.
+@(test)
+text_is_readable :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	texts := [?]Color{BROWSE_TEXT, BROWSE_DIM_TEXT, CHAT_TEXT, CHAT_SYSTEM_TEXT, CHAT_LINK, RED_TEXT, PREDICTION_BLUE_TEXT, PREDICTION_PINK_TEXT}
+	for theme in Theme {
+		for background in text_surfaces(theme) {
+			for text in texts {
+				testing.expectf(t, contrast(text, background) >= 4.5, "%v on %v (%v) is %.2f", text, background, theme, contrast(text, background))
+			}
+		}
+	}
+	for fill in ([]Color{LIVE_RED, MENTION_BADGE, PREDICTION_BLUE, PREDICTION_PINK}) {
+		testing.expectf(t, contrast(BUTTON_TEXT, fill) >= 4.5, "button text on %v is %.2f", fill, contrast(BUTTON_TEXT, fill))
 	}
 }
 

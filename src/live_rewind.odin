@@ -287,10 +287,10 @@ draw_live_seek :: proc(app: ^App, right: f32) {
 	color := LIVE_RED
 	if is_behind {
 		w.go_live_button = panel
-		color = MENU_HOVER if in_rect(panel, app.mouse.x, app.mouse.y) else CHAT_TOGGLE_BACKGROUND
+		color = MENU_HOVER if hover(app, panel) else CHAT_TOGGLE_BACKGROUND
 	}
 	draw_rect(r, panel, color)
-	draw_text(r, .Bold, size, panel.x + 12 * scale, panel.y + 6 * scale, label, BROWSE_TEXT)
+	draw_text(r, .Bold, size, panel.x + 12 * scale, panel.y + 6 * scale, label, BUTTON_TEXT)
 
 	length := pos + behind - cache.start
 	bar_x := panel.x + panel.w + pad

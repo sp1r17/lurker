@@ -459,7 +459,7 @@ draw_update_bar :: proc(app: ^App, y, width: f32) -> f32 {
 	link :: proc(app: ^App, label: string, x, y, size: f32) -> Rect {
 		r := &app.assets.renderer
 		rect := Rect{x, y, text_width(r, .Bold, size, label), line_height(r, .Regular, size)}
-		hovered := in_rect(rect, app.mouse.x, app.mouse.y)
+		hovered := hover(app, rect)
 		draw_text(r, .Bold, size, x, y, label, BROWSE_TEXT if hovered else BROWSE_ACCENT)
 		return rect
 	}
@@ -472,7 +472,7 @@ draw_update_bar :: proc(app: ^App, y, width: f32) -> f32 {
 	}
 	if u.state != .Downloading {
 		u.close_link = {width - pad - u.bar.h, y, u.bar.h, u.bar.h}
-		hovered := in_rect(u.close_link, app.mouse.x, app.mouse.y)
+		hovered := hover(app, u.close_link)
 		draw_centered(r, .Bold, 18 * scale, u.close_link, "×", BROWSE_TEXT if hovered else BROWSE_DIM_TEXT)
 	}
 	return u.bar.h

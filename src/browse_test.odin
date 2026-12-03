@@ -538,8 +538,8 @@ chat_banner_lines_are_made :: proc(t: ^testing.T) {
 		strings.write_string(&line, run.text)
 	}
 	testing.expect_value(t, strings.to_string(line), "Prediction (locked) · Win?: Yes 75% · No 25%")
-	testing.expect_value(t, runs[1].color, PREDICTION_BLUE)
-	testing.expect_value(t, runs[3].color, PREDICTION_PINK)
+	testing.expect_value(t, runs[1].color, PREDICTION_BLUE_TEXT)
+	testing.expect_value(t, runs[3].color, PREDICTION_PINK_TEXT)
 	// Nothing going on; a resolved prediction no longer shows.
 	chatters: int
 	destroy_chat_message(pinned)

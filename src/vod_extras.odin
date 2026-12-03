@@ -277,7 +277,7 @@ draw_chapters_button :: proc(app: ^App, right: f32, row: Rect) -> f32 {
 	label := "Chapters"
 	bw := text_width(r, .Bold, size, label) + 24 * scale
 	w.chapters_button = {right - bw, row.y, bw, row.h}
-	hovered := in_rect(w.chapters_button, app.mouse.x, app.mouse.y)
+	hovered := hover(app, w.chapters_button)
 	draw_rect(r, w.chapters_button, MENU_HOVER if hovered || w.chapter_menu else CHAT_TOGGLE_BACKGROUND)
 	draw_centered(r, .Bold, size, w.chapters_button, label, BROWSE_TEXT)
 	return w.chapters_button.x

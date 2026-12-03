@@ -306,7 +306,6 @@ draw_card_menu :: proc(app: ^App, screen: Rect) {
 	r := &app.assets.renderer
 	scale := app.scale
 	size := BROWSE_CARD_TEXT_SIZE * scale
-	item_h := MENU_ITEM_HEIGHT * scale * r.text_scale
 	divider := 9 * scale
 
 	labels: [len(Card_Action)]string
@@ -363,8 +362,9 @@ draw_card_menu :: proc(app: ^App, screen: Rect) {
 		menu_w = max(menu_w, text_width(r, .Bold, size, label) + 50 * scale)
 	}
 	menu_w = min(menu_w, screen.w / 2)
+	item_h := menu_item_height(app, m.count, divider, screen.h)
 	menu_h := item_h * f32(m.count) + divider
-	menu := Rect{min(m.at.x, screen.w - menu_w), min(m.at.y, screen.h - menu_h), menu_w, menu_h}
+	menu := Rect{min(m.at.x, screen.w - menu_w), max(min(m.at.y, screen.h - menu_h), 0), menu_w, menu_h}
 	hidden := menu_hover_begin(app, menu)
 	defer menu_hover_end(app, hidden)
 	draw_rect(r, {menu.x - scale, menu.y - scale, menu.w + 2 * scale, menu.h + 2 * scale}, USER_CARD_BORDER)
@@ -384,7 +384,7 @@ draw_card_menu :: proc(app: ^App, screen: Rect) {
 			if m.follows.channel == .Unknown {
 				color = BROWSE_DIM_TEXT
 			} else if m.unfollow_armed {
-				color = LIVE_RED
+				color = RED_TEXT
 			}
 		case .Follow_Category:
 			if m.follows.category == .Unknown {
@@ -396,7 +396,7 @@ draw_card_menu :: proc(app: ^App, screen: Rect) {
 	// "Unfollow?" waits for a second click only while the mouse stays on it.
 	for i in 0 ..< m.count {
 		if m.actions[i] == .Follow_Channel {
-			m.unfollow_armed &&= in_rect(m.rects[i], app.mouse.x, app.mouse.y)
+			m.unfollow_armed &&= hover(app, m.rects[i])
 		}
 	}
 }

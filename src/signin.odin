@@ -242,8 +242,8 @@ draw_sign_in :: proc(app: ^App, area: Rect) {
 		cy := area.y + area.h / 2
 		draw_centered(r, .Regular, size, {area.x, cy - bh - lh, area.w, lh}, msg, BROWSE_DIM_TEXT)
 		s.button = {area.x + (area.w - bw) / 2, cy, bw, bh}
-		draw_rect(r, s.button, SIGN_IN_BUTTON_HOVER if in_rect(s.button, app.mouse.x, app.mouse.y) else SIGN_IN_BUTTON)
-		draw_centered(r, .Bold, size, s.button, label, BROWSE_TEXT)
+		draw_rect(r, s.button, SIGN_IN_BUTTON_HOVER if hover(app, s.button) else SIGN_IN_BUTTON)
+		draw_centered(r, .Bold, size, s.button, label, BUTTON_TEXT)
 		draw_centered(r, .Regular, size * 0.85, {area.x, cy + bh + 8 * scale, area.w, lh}, "or press L", BROWSE_DIM_TEXT)
 	case .Requesting:
 		draw_centered(r, .Regular, size, area, "Getting a sign-in code...", BROWSE_DIM_TEXT)
@@ -263,9 +263,9 @@ draw_sign_in :: proc(app: ^App, area: Rect) {
 			bw := text_width(r, .Bold, size, label) + 32 * scale
 			bh := lh + 16 * scale
 			s.show_code = {area.x + (area.w - bw) / 2, code_rect.y + (code_h - bh) / 2, bw, bh}
-			hovered := in_rect(s.show_code, app.mouse.x, app.mouse.y)
+			hovered := hover(app, s.show_code)
 			draw_rect(r, s.show_code, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-			draw_centered(r, .Bold, size, s.show_code, label, BROWSE_TEXT)
+			draw_centered(r, .Bold, size, s.show_code, label, BUTTON_TEXT)
 		} else {
 			draw_centered(r, .Bold, code_size, code_rect, s.code.user_code, BROWSE_TEXT)
 		}
