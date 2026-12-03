@@ -311,7 +311,7 @@ draw_user_card :: proc(app: ^App) {
 	} else {
 		draw_user_header(app, c, x, y, color, mod_row)
 	}
-	draw_text(r, .Bold, small, c.pin_link.x, c.pin_link.y, pin, BROWSE_TEXT if in_rect(c.pin_link, app.mouse.x, app.mouse.y) else BROWSE_ACCENT)
+	draw_text(r, .Bold, small, c.pin_link.x, c.pin_link.y, pin, BROWSE_TEXT if hover(app, c.pin_link) else BROWSE_ACCENT)
 
 	// The messages, newest at the bottom, scrolled up by c.scroll.
 	c.list_rect = {x + scale, y + header_h, card_w - 2 * scale, list_h}
@@ -359,7 +359,7 @@ draw_user_card :: proc(app: ^App) {
 		if moderating && hovered && m.id != "" && !m.deleted {
 			side := min(row.rect.h, lh_small + gap)
 			row.delete = {row.rect.x + row.rect.w - side, row.rect.y, side, side}
-			over := in_rect(row.delete, app.mouse.x, app.mouse.y)
+			over := hover(app, row.delete)
 			draw_rect(r, row.delete, CHAT_MENTION_BACKGROUND if over else CHAT_HEADER)
 			draw_centered(r, .Bold, small, row.delete, "×", CHAT_TEXT)
 		}
@@ -374,7 +374,7 @@ draw_user_card :: proc(app: ^App) {
 	link :: proc(app: ^App, label: string, x, y, size: f32) -> Rect {
 		r := &app.assets.renderer
 		rect := Rect{x, y, text_width(r, .Bold, size, label), line_height(r, .Regular, size)}
-		hovered := in_rect(rect, app.mouse.x, app.mouse.y)
+		hovered := hover(app, rect)
 		draw_text(r, .Bold, size, x, y, label, BROWSE_TEXT if hovered else BROWSE_ACCENT)
 		return rect
 	}
@@ -451,7 +451,7 @@ draw_user_header :: proc(app: ^App, c: ^User_Card, x, y: f32, color: Color, mod_
 			}
 			lw := text_width(r, .Bold, small, action.label)
 			c.mod_links[i] = {lx, ty, lw, lh_small}
-			hovered := in_rect(c.mod_links[i], app.mouse.x, app.mouse.y)
+			hovered := hover(app, c.mod_links[i])
 			draw_text(r, .Bold, small, lx, ty, action.label, BROWSE_TEXT if hovered else BROWSE_ACCENT)
 			lx += lw + pad * 0.75
 		}

@@ -225,7 +225,7 @@ draw_emote_picker :: proc(app: ^App, p: ^Chat_Pane) {
 		switch {
 		case i == p.picker_selected:
 			draw_rect(r, row, MENU_HOVER)
-		case in_rect(row, app.mouse.x, app.mouse.y):
+		case hover(app, row):
 			draw_rect(r, row, BROWSE_CARD_HOVER)
 		}
 		if m.mention {

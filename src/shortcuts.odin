@@ -38,6 +38,9 @@ SHORTCUTS :: [?]Shortcut {
 	{"Ctrl+C", "Copy chat text selected by dragging over it"},
 	{"/", "Search channels"},
 	{"Ctrl+= / Ctrl+- / Ctrl+0, or Ctrl+scroll", "Text size"},
+	{"Tab / Shift+Tab", "Outline the next / previous button, card or setting; then the arrows move it too"},
+	{"Enter or Space, outlined", "Click what's outlined; Esc hides the outline"},
+	{"Menu key or Shift+F10, outlined", "The follow and block menu of an outlined card"},
 	{"Esc, or the mouse's back button", "Back"},
 	{"?", "This list, in the app"},
 	{"Q", "Quit"},
@@ -48,11 +51,26 @@ is_question_key :: proc(key: sdl.KeyboardEvent) -> bool {
 	return key.key == sdl.K_QUESTION || (key.key == sdl.K_SLASH && key.mod & sdl.KMOD_SHIFT != {})
 }
 
-// A key while the list is open: Esc or ? closes it; nothing else does anything.
+// A key while the list is open: Esc or ? closes it, and the arrows, Page Up
+// and Page Down scroll it when it doesn't fit; nothing else does anything.
 shortcuts_key :: proc(app: ^App, key: sdl.KeyboardEvent) {
-	if key.key == sdl.K_ESCAPE || is_question_key(key) {
+	page := max(app.shortcuts_max, 0) / 2
+	switch {
+	case key.key == sdl.K_ESCAPE || is_question_key(key):
 		app.shortcuts_open = false
+	case key.key == sdl.K_UP:
+		shortcuts_scroll_by(app, -app.shortcuts_line)
+	case key.key == sdl.K_DOWN:
+		shortcuts_scroll_by(app, app.shortcuts_line)
+	case key.key == sdl.K_PAGEUP:
+		shortcuts_scroll_by(app, -max(page, app.shortcuts_line))
+	case key.key == sdl.K_PAGEDOWN:
+		shortcuts_scroll_by(app, max(page, app.shortcuts_line))
 	}
+}
+
+shortcuts_scroll_by :: proc(app: ^App, dy: f32) {
+	app.shortcuts_scroll = clamp(app.shortcuts_scroll + dy, 0, max(app.shortcuts_max, 0))
 }
 
 // The list, centred over a dimmed screen, in two columns: the keys and what
@@ -90,16 +108,22 @@ draw_shortcuts :: proc(app: ^App, screen: Rect) {
 		action_w = max(action_w, text_width(r, .Regular, size, s.action))
 	}
 	w := min(keys_w + gap + action_w + 2 * pad, screen.w - 32 * scale)
-	h := min(title_h + f32(len(list)) * lh + 2 * pad, screen.h - 32 * scale)
+	full_h := title_h + f32(len(list)) * lh + 2 * pad
+	h := min(full_h, screen.h - 32 * scale)
 	panel := Rect{screen.x + (screen.w - w) / 2, screen.y + (screen.h - h) / 2, w, h}
+	// Too long for the window (a small one, or large text): it scrolls.
+	app.shortcuts_line = lh
+	app.shortcuts_max = full_h - h
+	app.shortcuts_scroll = clamp(app.shortcuts_scroll, 0, max(app.shortcuts_max, 0))
+	top := panel.y - app.shortcuts_scroll
 	draw_rect(r, screen, {0, 0, 0, 128})
 	// Opaque: what's behind would show through the text.
 	draw_rect(r, panel, {CHAT_TOGGLE_BACKGROUND.r, CHAT_TOGGLE_BACKGROUND.g, CHAT_TOGGLE_BACKGROUND.b, 255})
 	clip_begin(r, panel)
-	draw_text(r, .Bold, title_size, panel.x + pad, panel.y + pad, "Keyboard shortcuts", BROWSE_TEXT)
+	draw_text(r, .Bold, title_size, panel.x + pad, top + pad, "Keyboard shortcuts", BROWSE_TEXT)
 	action_x := panel.x + pad + keys_w + gap
 	for s, i in list[:] {
-		y := panel.y + pad + title_h + f32(i) * lh
+		y := top + pad + title_h + f32(i) * lh
 		draw_text(r, .Bold, size, panel.x + pad, y, shortcut_keys(s.keys), BROWSE_TEXT)
 		draw_text(r, .Regular, size, action_x, y, fit_text(r, .Regular, size, s.action, panel.x + panel.w - pad - action_x), BROWSE_DIM_TEXT)
 	}

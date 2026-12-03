@@ -94,7 +94,7 @@ draw_mentions :: proc(app: ^App) {
 	count := fmt.tprintf("%d", len(list.view.messages))
 	draw_text(r, .Regular, small, x + pad + text_width(r, .Bold, size, title) + pad / 2, y + pad + (title_h - line_height(r, .Regular, small)) / 2, count, BROWSE_DIM_TEXT)
 	list.close_rect = {x + width - pad - title_h, y + pad, title_h, title_h}
-	hovered := in_rect(list.close_rect, app.mouse.x, app.mouse.y)
+	hovered := hover(app, list.close_rect)
 	draw_centered(r, .Bold, size, list.close_rect, "×", BROWSE_TEXT if hovered else BROWSE_DIM_TEXT)
 
 	top := y + pad + title_h + pad / 2

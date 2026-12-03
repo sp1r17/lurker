@@ -133,7 +133,8 @@ format_card_uptime :: proc(started_at: string, now: time.Time) -> (text: string,
 
 // Whether the video's controls and the stream info bar are showing.
 controls_visible :: proc(app: ^App) -> bool {
-	return app.assets.now_ms < app.watch.controls_until || app.watch.quality_menu
+	// Kept while the keyboard moves around, so it can reach them.
+	return app.assets.now_ms < app.watch.controls_until || app.watch.quality_menu || app.focus.active
 }
 
 // The stream info bar's height, in pixels.
@@ -167,7 +168,7 @@ draw_stream_info :: proc(app: ^App) {
 
 	// A back button at the left, so the mouse alone can leave the stream.
 	w.back_button = {bar.x, bar.y, 52 * scale, bar.h}
-	if in_rect(w.back_button, app.mouse.x, app.mouse.y) {
+	if hover(app, w.back_button) {
 		draw_rect(r, w.back_button, WINDOW_BUTTON_HOVER)
 	}
 	// Noto Sans has no arrows ("←" drew as a missing-glyph box); its chevron matches
@@ -197,7 +198,7 @@ draw_stream_info :: proc(app: ^App) {
 		bw := text_width(r, .Bold, lsize, live_label) + 24 * scale
 		bh := line_height(r, .Bold, lsize) + 12 * scale
 		w.live_button = {right - bw, bar.y + pad + name_h / 2 - bh / 2, bw, bh}
-		hovered := in_rect(w.live_button, app.mouse.x, app.mouse.y)
+		hovered := hover(app, w.live_button)
 		color := LIVE_RED if w.playing_vod else (FOLLOWING_BUTTON_HOVER if hovered else FOLLOWING_BUTTON)
 		draw_rect(r, w.live_button, color)
 		draw_centered(r, .Bold, lsize, w.live_button, live_label, BUTTON_TEXT)
@@ -210,7 +211,7 @@ draw_stream_info :: proc(app: ^App) {
 		bw := text_width(r, .Bold, lsize, label) + 24 * scale
 		bh := line_height(r, .Bold, lsize) + 12 * scale
 		w.channel_videos_button = {right - bw, bar.y + pad + name_h / 2 - bh / 2, bw, bh}
-		hovered := in_rect(w.channel_videos_button, app.mouse.x, app.mouse.y)
+		hovered := hover(app, w.channel_videos_button)
 		draw_rect(r, w.channel_videos_button, FOLLOWING_BUTTON_HOVER if hovered else FOLLOWING_BUTTON)
 		draw_centered(r, .Bold, lsize, w.channel_videos_button, label, BROWSE_TEXT)
 		right = w.channel_videos_button.x - 16 * scale

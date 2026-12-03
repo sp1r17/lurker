@@ -234,7 +234,7 @@ draw_history :: proc(app: ^App, content: Rect) {
 		bw := text_width(r, .Bold, size, label) + 24 * app.scale
 		bh := line_height(r, .Bold, size) + 12 * app.scale
 		rect := Rect{right - bw, mid_y - bh / 2, bw, bh}
-		hovered := in_rect(rect, app.mouse.x, app.mouse.y)
+		hovered := hover(app, rect)
 		draw_rect(r, rect, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
 		draw_centered(r, .Bold, size, rect, label, BUTTON_TEXT)
 		return rect
@@ -262,6 +262,7 @@ draw_history :: proc(app: ^App, content: Rect) {
 		row := Rect{x, y, width, row_h}
 		y += row_h + gap
 		append(&b.cards, row)
+		focusable(app, row)
 		b.history_remove[i] = {}
 		if row.y > content.y + content.h || row.y + row.h < content.y {
 			continue

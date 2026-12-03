@@ -42,11 +42,17 @@ With the Flatpak, use `flatpak run io.github.sp1r17.Lurker` in place of `lurker`
 | Ctrl+C | Copy chat text selected by dragging over it |
 | / | Search channels |
 | Ctrl+= / Ctrl+- / Ctrl+0, or Ctrl+scroll | Text size |
+| Tab / Shift+Tab | Outline the next / previous button, card or setting; then the arrows move it too |
+| Enter or Space, outlined | Click what's outlined; Esc hides the outline |
+| Menu key or Shift+F10, outlined | The follow and block menu of an outlined card |
 | Esc, or the mouse's back button | Back |
 | ? | This list, in the app |
 | Q | Quit |
 
 On macOS, use Cmd instead of Ctrl, and Option+Left / Right to move by word.
+
+When browsing, the arrow keys outline a card straight away; while watching,
+they seek and change the volume until Tab outlines something.
 
 Most of these keys can be changed in Settings → Shortcuts; `?` lists yours
 too.

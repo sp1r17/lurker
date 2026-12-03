@@ -883,7 +883,7 @@ draw_reply_bar :: proc(app: ^App, p: ^Chat_Pane) {
 	draw_rect(r, bar, CHAT_HEADER)
 	draw_rect(r, {bar.x, bar.y, 3 * scale, bar.h}, BROWSE_ACCENT)
 	p.reply_close = {bar.x + bar.w - bar.h, bar.y, bar.h, bar.h}
-	if in_rect(p.reply_close, app.mouse.x, app.mouse.y) {
+	if hover(app, p.reply_close) {
 		draw_rect(r, p.reply_close, MENU_HOVER)
 	}
 	draw_centered(r, .Bold, size, p.reply_close, "×", CHAT_TEXT)

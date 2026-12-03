@@ -167,7 +167,7 @@ draw_bet_row :: proc(app: ^App, row: Bet_Row, x, y, w, size: f32) {
 		// Cut short (its label too) when they don't all fit.
 		bw := min(text_width(r, .Bold, size, button.label) + 16 * scale, most)
 		rect := Rect{pen, top, bw, h}
-		hovered := in_rect(rect, app.mouse.x, app.mouse.y)
+		hovered := hover(app, rect)
 		fill := button.fill
 		if button.action == .Cancel {
 			fill = BET_BUTTON_HOVER if hovered else BET_BUTTON

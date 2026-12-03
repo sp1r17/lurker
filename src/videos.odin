@@ -294,7 +294,7 @@ draw_videos :: proc(app: ^App, content: Rect) {
 
 	// The heading: back, the channel's name, and a button to open its chat.
 	b.back_button = {content.x + pad / 2, content.y + pad / 2, 36 * scale * r.text_scale, heading_h}
-	if in_rect(b.back_button, app.mouse.x, app.mouse.y) {
+	if hover(app, b.back_button) {
 		draw_rect(r, b.back_button, BROWSE_CARD_HOVER)
 	}
 	draw_centered(r, .Bold, tab_size * 1.6, b.back_button, "‹", BROWSE_TEXT)
@@ -303,7 +303,7 @@ draw_videos :: proc(app: ^App, content: Rect) {
 	bw := text_width(r, .Bold, text_size, chat_label) + 24 * scale
 	bh := lh_text + 12 * scale
 	v.chat_button = {x + 16 * scale, y + (lh - bh) / 2, bw, bh}
-	draw_rect(r, v.chat_button, BROWSE_CARD_HOVER if in_rect(v.chat_button, app.mouse.x, app.mouse.y) else BROWSE_PLACEHOLDER)
+	draw_rect(r, v.chat_button, BROWSE_CARD_HOVER if hover(app, v.chat_button) else BROWSE_PLACEHOLDER)
 	draw_centered(r, .Bold, text_size, v.chat_button, chat_label, BROWSE_TEXT)
 
 	// A button per kind of video, like the Categories tab's sections.
@@ -314,7 +314,7 @@ draw_videos :: proc(app: ^App, content: Rect) {
 		button := Rect{bx, button_y, text_width(r, .Bold, text_size, label) + 24 * scale, bh}
 		v.kind_buttons[kind] = button
 		shown := kind == v.kind
-		hovered := in_rect(button, app.mouse.x, app.mouse.y)
+		hovered := hover(app, button)
 		draw_rect(r, button, BROWSE_ACCENT if shown else (BROWSE_CARD_HOVER if hovered else BROWSE_PLACEHOLDER))
 		draw_centered(r, .Bold, text_size, button, label, BROWSE_BACKGROUND if shown else BROWSE_TEXT)
 		bx += button.w + 8 * scale
@@ -325,7 +325,7 @@ draw_videos :: proc(app: ^App, content: Rect) {
 		label := fmt.tprintf("Most viewed: %s", CLIP_PERIOD_LABELS[v.clip_period])
 		lw := text_width(r, .Regular, text_size, label)
 		v.period_button = {bx + 8 * scale, button_y + (bh - lh_text) / 2, lw, lh_text}
-		hovered := in_rect(v.period_button, app.mouse.x, app.mouse.y)
+		hovered := hover(app, v.period_button)
 		draw_text(r, .Regular, text_size, v.period_button.x, v.period_button.y, label, BROWSE_TEXT if hovered else BROWSE_ACCENT)
 	}
 
@@ -375,6 +375,7 @@ draw_videos :: proc(app: ^App, content: Rect) {
 			card_h,
 		}
 		append(&b.cards, card)
+		focusable(app, card)
 		if card.y > list.y + list.h || card.y + card.h < list.y {
 			continue
 		}

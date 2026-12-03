@@ -396,7 +396,7 @@ draw_card_menu :: proc(app: ^App, screen: Rect) {
 	// "Unfollow?" waits for a second click only while the mouse stays on it.
 	for i in 0 ..< m.count {
 		if m.actions[i] == .Follow_Channel {
-			m.unfollow_armed &&= in_rect(m.rects[i], app.mouse.x, app.mouse.y)
+			m.unfollow_armed &&= hover(app, m.rects[i])
 		}
 	}
 }
