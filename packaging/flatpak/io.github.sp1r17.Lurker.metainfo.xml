@@ -49,6 +49,11 @@
     <category>Video</category>
   </categories>
   <releases>
+    <release version="0.14.2" date="2026-12-02">
+      <description>
+        <p>A new Video enhancement setting, Sharp, uses NVIDIA Image Scaling: it upscales the video with sharper edges when it's drawn bigger than its size, and sharpens it otherwise. U turns it on or off to compare. Not on macOS.</p>
+      </description>
+    </release>
     <release version="0.14.1" date="2026-12-02">
       <description>
         <p>Typing @ in chat lists people to mention, latest to talk first. Emotes no longer stick out into the next message at larger text sizes.</p>
