@@ -407,7 +407,7 @@ draw_videos :: proc(app: ^App, content: Rect) {
 		badge_text := "LIVE" if video.recording else format_clock(video.length)
 		badge := Rect{thumb.x + inset, thumb.y + thumb.h - inset - lh_text - 4 * scale, text_width(r, .Regular, text_size, badge_text) + 12 * scale, lh_text + 4 * scale}
 		draw_rect(r, badge, LIVE_RED if video.recording else VIEWERS_BACKGROUND)
-		draw_text(r, .Regular, text_size, badge.x + 6 * scale, badge.y + 2 * scale, badge_text, BROWSE_TEXT)
+		draw_text(r, .Regular, text_size, badge.x + 6 * scale, badge.y + 2 * scale, badge_text, BUTTON_TEXT)
 
 		tx := card.x + text_pad
 		tw := card.w - 2 * text_pad

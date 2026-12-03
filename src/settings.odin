@@ -1121,7 +1121,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			for button, i in ([2]Rect{smaller, larger}) {
 				hovered := in_rect(button, app.mouse.x, app.mouse.y)
 				draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-				draw_centered(r, .Bold, text_size, button, "−" if i == 0 else "+", BROWSE_TEXT)
+				draw_centered(r, .Bold, text_size, button, "−" if i == 0 else "+", BUTTON_TEXT)
 			}
 			draw_centered(r, .Bold, text_size, {smaller.x + bw, larger.y, vw, bh}, value, BROWSE_TEXT)
 			if visible(row, rest) {
@@ -1186,7 +1186,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 				draw_rect(r, entry, BROWSE_PLACEHOLDER)
 				hovered := in_rect(button, app.mouse.x, app.mouse.y)
 				draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-				draw_centered(r, .Bold, text_size, button, label, BROWSE_TEXT)
+				draw_centered(r, .Bold, text_size, button, label, BUTTON_TEXT)
 				tw := button.x - 12 * scale - (entry.x + row_pad)
 				// A chosen person or badge: its colour, before Remove.
 				if i < len(p.swatches[list]) {
@@ -1212,7 +1212,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 				r := &app.assets.renderer
 				hovered := in_rect(rect, app.mouse.x, app.mouse.y)
 				draw_rect(r, rect, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-				draw_centered(r, .Bold, size, rect, label, BROWSE_TEXT)
+				draw_centered(r, .Bold, size, rect, label, BUTTON_TEXT)
 			}
 			// Left of `right`, as remove_button places one at the row's end.
 			before :: proc(app: ^App, row, right: Rect, label: string) -> Rect {
@@ -1306,7 +1306,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			draw_text(r, .Regular, name_size, row.x + row_pad, row.y + (row.h - lh_name) / 2, fit_text(r, .Regular, name_size, where_, folder.x - 8 * scale - (row.x + row_pad)), BROWSE_TEXT)
 			hovered := in_rect(folder, app.mouse.x, app.mouse.y)
 			draw_rect(r, folder, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-			draw_centered(r, .Bold, text_size, folder, "Open folder", BROWSE_TEXT)
+			draw_centered(r, .Bold, text_size, folder, "Open folder", BUTTON_TEXT)
 			if visible(row, rest) {
 				p.chat_logs_folder = folder
 			}
@@ -1324,7 +1324,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 			for button, i in ([2]Rect{copy, folder}) {
 				hovered := in_rect(button, app.mouse.x, app.mouse.y)
 				draw_rect(r, button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-				draw_centered(r, .Bold, text_size, button, copy_label if i == 0 else "Open log folder", BROWSE_TEXT)
+				draw_centered(r, .Bold, text_size, button, copy_label if i == 0 else "Open log folder", BUTTON_TEXT)
 			}
 			if visible(row, rest) {
 				p.copy_log, p.log_folder = copy, folder

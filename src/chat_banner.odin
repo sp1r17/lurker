@@ -21,9 +21,12 @@ POLL_FILL := Color{0x91, 0x47, 0xff, 85}
 POLL_WINNER_FILL := Color{0x91, 0x47, 0xff, 160}
 // Around the choices the user voted for.
 POLL_MINE :: Color{0xff, 0xff, 0xff, 150}
-// A prediction's outcomes, as Twitch colours them.
-PREDICTION_BLUE :: Color{0x38, 0x7a, 0xff, 255}
-PREDICTION_PINK :: Color{0xf5, 0x00, 0x9b, 255}
+// A prediction's outcomes, in Twitch's blue and pink: a little darker behind
+// BUTTON_TEXT, and lighter as text, for 4.5:1 either way.
+PREDICTION_BLUE :: Color{0x2d, 0x6a, 0xe0, 255}
+PREDICTION_PINK :: Color{0xd6, 0x00, 0x8a, 255}
+PREDICTION_BLUE_TEXT :: Color{0x8f, 0xb8, 0xff, 255}
+PREDICTION_PINK_TEXT :: Color{0xff, 0x8f, 0xc8, 255}
 // Under the mouse, a part that can be expanded or minimized.
 CHAT_BANNER_HOVER :: Color{0xff, 0xff, 0xff, 10}
 
@@ -104,7 +107,7 @@ prediction_runs :: proc(p: ^Prediction) -> []Banner_Run {
 		if i > 0 {
 			append(&runs, Banner_Run{" ·", .Regular, CHAT_SYSTEM_TEXT})
 		}
-		append(&runs, Banner_Run{fmt.tprintf(" %s %d%%", o.title, o.share), .Bold, PREDICTION_PINK if o.pink else PREDICTION_BLUE})
+		append(&runs, Banner_Run{fmt.tprintf(" %s %d%%", o.title, o.share), .Bold, PREDICTION_PINK_TEXT if o.pink else PREDICTION_BLUE_TEXT})
 	}
 	return runs[:]
 }

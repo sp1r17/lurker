@@ -38,7 +38,7 @@ BADGE_GAP :: 3
 
 CHAT_BACKGROUND := Color{0x18, 0x18, 0x1b, 255}
 CHAT_TEXT :: Color{0xde, 0xde, 0xe3, 255}
-CHAT_SYSTEM_TEXT :: Color{0x9a, 0x9a, 0xa3, 255}
+CHAT_SYSTEM_TEXT :: Color{0xa6, 0xa6, 0xaf, 255}
 CHAT_MORE_BAR := Color{0x2a, 0x2a, 0x30, 235}
 // Chatterino's colour for messages that mention you.
 CHAT_MENTION_BACKGROUND :: Color{0x7f, 0x3f, 0x49, 110}

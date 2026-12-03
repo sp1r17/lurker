@@ -1859,7 +1859,7 @@ draw_search :: proc(app: ^App, content: Rect) {
 			dot := 8 * scale
 			x += 10 * scale
 			draw_rect(r, {x, ty + (lh_name - dot) / 2, dot, dot}, LIVE_RED)
-			draw_text(r, .Bold, text_size, x + dot + 5 * scale, ty + (lh_name - lh_text) / 2, "LIVE", LIVE_RED)
+			draw_text(r, .Bold, text_size, x + dot + 5 * scale, ty + (lh_name - lh_text) / 2, "LIVE", RED_TEXT)
 			detail = c.title if c.game_name == "" else fmt.tprintf("%s  ·  %s", c.game_name, c.title)
 		}
 		detail_color := BROWSE_DIM_TEXT if !c.is_live else BROWSE_TEXT

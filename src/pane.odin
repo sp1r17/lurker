@@ -924,6 +924,6 @@ draw_mention_badge :: proc(app: ^App, right, mid_y: f32, count: int) -> Rect {
 	h := line_height(r, .Bold, size) + 2 * scale
 	badge := Rect{right - w, mid_y - h / 2, w, h}
 	draw_rect(r, badge, MENTION_BADGE)
-	draw_centered(r, .Bold, size, badge, label, BROWSE_TEXT)
+	draw_centered(r, .Bold, size, badge, label, BUTTON_TEXT)
 	return badge
 }

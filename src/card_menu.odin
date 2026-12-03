@@ -384,7 +384,7 @@ draw_card_menu :: proc(app: ^App, screen: Rect) {
 			if m.follows.channel == .Unknown {
 				color = BROWSE_DIM_TEXT
 			} else if m.unfollow_armed {
-				color = LIVE_RED
+				color = RED_TEXT
 			}
 		case .Follow_Category:
 			if m.follows.category == .Unknown {

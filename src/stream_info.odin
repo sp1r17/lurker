@@ -200,7 +200,7 @@ draw_stream_info :: proc(app: ^App) {
 		hovered := in_rect(w.live_button, app.mouse.x, app.mouse.y)
 		color := LIVE_RED if w.playing_vod else (FOLLOWING_BUTTON_HOVER if hovered else FOLLOWING_BUTTON)
 		draw_rect(r, w.live_button, color)
-		draw_centered(r, .Bold, lsize, w.live_button, live_label, BROWSE_TEXT)
+		draw_centered(r, .Bold, lsize, w.live_button, live_label, BUTTON_TEXT)
 		right = w.live_button.x - 8 * scale
 	}
 	// The channel's videos, live or not.

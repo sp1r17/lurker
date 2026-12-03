@@ -144,7 +144,7 @@ draw_bet_row :: proc(app: ^App, row: Bet_Row, x, y, w, size: f32) {
 		o := p.outcomes[p.mine_on]
 		end, _ := draw_text_line(a, .Regular, size, pen, top + 3 * scale, fmt.tprintf("You: %s points on", format_viewers(p.mine)), CHAT_SYSTEM_TEXT, w)
 		space := text_width(r, .Regular, size, " ")
-		draw_text_line(a, .Bold, size, end + space, top + 3 * scale, o.title, PREDICTION_PINK if o.pink else PREDICTION_BLUE, x + w - end - space)
+		draw_text_line(a, .Bold, size, end + space, top + 3 * scale, o.title, PREDICTION_PINK_TEXT if o.pink else PREDICTION_BLUE_TEXT, x + w - end - space)
 		return
 	case .Outcomes:
 		for o, i in p.outcomes {
@@ -176,7 +176,7 @@ draw_bet_row :: proc(app: ^App, row: Bet_Row, x, y, w, size: f32) {
 		}
 		draw_rect(r, rect, fill)
 		label := fit_text(r, .Bold, size, button.label, bw - 8 * scale)
-		draw_centered(r, .Bold, size, rect, label, CHAT_TEXT)
+		draw_centered(r, .Bold, size, rect, label, BUTTON_TEXT)
 		append(&b.bet.hits, Bet_Hit{rect, button.action, button.value})
 		pen += bw + gap
 	}

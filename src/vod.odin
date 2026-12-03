@@ -482,7 +482,7 @@ draw_vod_offer :: proc(app: ^App, video: Rect) {
 		w.vod_button = {x, y, watch_w, bh}
 		hovered := in_rect(w.vod_button, app.mouse.x, app.mouse.y)
 		draw_rect(r, w.vod_button, SIGN_IN_BUTTON_HOVER if hovered else SIGN_IN_BUTTON)
-		draw_centered(r, .Bold, size, w.vod_button, watch_label, BROWSE_TEXT)
+		draw_centered(r, .Bold, size, w.vod_button, watch_label, BUTTON_TEXT)
 		x += watch_w + gap
 	}
 	w.videos_button = {x, y, videos_w, bh}

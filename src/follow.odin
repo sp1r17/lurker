@@ -242,6 +242,6 @@ draw_follow_pill :: proc(app: ^App, right, mid_y: f32, state: Follow_State, pend
 		label, background = labels[1], FOLLOWING_BUTTON_HOVER if hovered else FOLLOWING_BUTTON
 	}
 	draw_rect(r, button, background)
-	draw_centered(r, .Bold, size, button, label, BROWSE_DIM_TEXT if pending else BROWSE_TEXT)
+	draw_centered(r, .Bold, size, button, label, BROWSE_DIM_TEXT if pending else BUTTON_TEXT)
 	return button
 }
