@@ -663,10 +663,13 @@ draw_controls :: proc(app: ^App) {
 
 	// The qualities, a divider, then the low latency, raid, stats and streamer
 	// mode switches, and all the settings when signed in.
-	// Grows with the text size, to fit its labels.
-	item_h := MENU_ITEM_HEIGHT * scale * r.text_scale
 	divider := 9 * scale
 	choices, items := quality_choices(watch_quality(app), w.qualities)
+	extras := 5 if app.signed_in else 4
+	// Grows with the text size, to fit its labels, as far as there's room above
+	// the button.
+	top := 8 * scale
+	item_h := menu_item_height(app, items + extras, divider, w.quality_button.y - 6 * scale - top)
 	w.quality_choices = choices
 	labels: [len(choices)]string
 	menu_w := max(MENU_WIDTH * scale * r.text_scale, bw)
@@ -680,9 +683,8 @@ draw_controls :: proc(app: ^App) {
 		lh_regular := line_height(r, .Regular, size)
 		menu_w = max(menu_w, text_width(r, .Bold, size, labels[i]) + 2 * pad + lh_regular * 0.55 + 8 * scale)
 	}
-	extras := 5 if app.signed_in else 4
 	menu_h := item_h * f32(items + extras) + divider
-	menu := Rect{w.quality_button.x + w.quality_button.w - menu_w, w.quality_button.y - 6 * scale - menu_h, menu_w, menu_h}
+	menu := Rect{w.quality_button.x + w.quality_button.w - menu_w, max(w.quality_button.y - 6 * scale - menu_h, top), menu_w, menu_h}
 	hidden := menu_hover_begin(app, menu)
 	defer menu_hover_end(app, hidden)
 	draw_rect(r, menu, USER_CARD_BACKGROUND)
@@ -706,6 +708,20 @@ draw_controls :: proc(app: ^App) {
 		w.settings_item = {menu.x, below + 4 * item_h, menu.w, item_h}
 		draw_menu_item(app, w.settings_item, "All settings…", false)
 	}
+}
+
+// The height of a menu's items: MENU_ITEM_HEIGHT, grown with the text, but
+// less when `count` of them and `extra` (dividers) wouldn't fit in `room`, as
+// with large text in a small window. Never less than a line of text.
+menu_item_height :: proc(app: ^App, count: int, extra, room: f32) -> f32 {
+	r := &app.assets.renderer
+	scale := app.scale
+	item_h := MENU_ITEM_HEIGHT * scale * r.text_scale
+	if count <= 0 {
+		return item_h
+	}
+	least := line_height(r, .Regular, BROWSE_CARD_TEXT_SIZE * scale) + 4 * scale
+	return max(min(item_h, (room - extra) / f32(count)), least)
 }
 
 draw_menu_item :: proc(app: ^App, item: Rect, label: string, checked: bool, color := BROWSE_TEXT) {

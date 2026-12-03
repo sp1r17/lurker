@@ -146,7 +146,6 @@ draw_language_menu :: proc(app: ^App, at: Rect, screen: Rect) {
 	r := &app.assets.renderer
 	scale := app.scale
 	size := BROWSE_CARD_TEXT_SIZE * scale
-	item_h := MENU_ITEM_HEIGHT * scale * r.text_scale
 	pad := 12 * scale
 	// Room for the check mark before each label (see draw_menu_item).
 	label_pad := 2 * pad + line_height(r, .Regular, size)
@@ -163,8 +162,10 @@ draw_language_menu :: proc(app: ^App, at: Rect, screen: Rect) {
 	rows := (count + columns - 1) / columns
 	menu_w := max(f32(columns) * column_w, mode_w)
 	divider := 9 * scale
+	below := at.y + at.h + 8 * scale
+	item_h := menu_item_height(app, 2 + rows, divider, screen.y + screen.h - pad - below)
 	menu_h := item_h * f32(2 + rows) + divider
-	menu := Rect{max(pad, at.x + at.w - menu_w), at.y + at.h + 8 * scale, menu_w, menu_h}
+	menu := Rect{max(pad, at.x + at.w - menu_w), below, menu_w, menu_h}
 	menu.x = min(menu.x, screen.w - menu_w)
 	hidden := menu_hover_begin(app, menu)
 	defer menu_hover_end(app, hidden)
