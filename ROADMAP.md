@@ -93,6 +93,15 @@ README, and rely on.
 - Catching up after a stall by playing slightly faster, smooth motion on high
   refresh rate screens, and fewer pauses as live streams start
 
+## 0.15: Accessibility (released)
+
+- Keyboard navigation: Tab and the arrow keys outline anything clickable, and
+  Enter or Space clicks it
+- All text readable against its background (WCAG's 4.5:1), in both themes and
+  every accent colour
+- Menus and the shortcut list fit the window at any text size
+- Window moving, resizing and fullscreen tested on GNOME
+
 ## Before 1.0
 
 Left over from 0.14:
@@ -106,8 +115,6 @@ Left over from 0.14:
 ## 1.0: Release candidate
 
 - Feature freeze; one or two release candidates with bug fixes only
-- Accessibility pass: keyboard navigation everywhere, readable contrast, and
-  text size covering the whole UI
 - Bring the README and the Flatpak's metainfo up to date, with new screenshots
 - Release 1.0
 
