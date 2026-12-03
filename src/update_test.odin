@@ -1,7 +1,6 @@
 package app
 
 import "core:crypto/ed25519"
-import "core:encoding/hex"
 import "core:fmt"
 import "core:strings"
 import "core:testing"
@@ -97,7 +96,7 @@ signatures_are_checked :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	key :: "cf42a4d1464e175d92a28e6c2a026548c0d3aed8dd3aa754aced4e83267edb8c"
 	sums := "abc123  lurker-0.13.0-x86_64-setup.exe\n"
-	signature, _ := hex.decode(transmute([]byte)string("2d7b372cbc524e3ac025f75cf6b830fe193880533e13c02e3059f97921a99c01ba2cc1de0ef7cad0b64e986a0e9846c4acdb4ea977c5cf7ade1cf6b1f9b8010d"), context.temp_allocator)
+	signature, _ := decode_hex(string("2d7b372cbc524e3ac025f75cf6b830fe193880533e13c02e3059f97921a99c01ba2cc1de0ef7cad0b64e986a0e9846c4acdb4ea977c5cf7ade1cf6b1f9b8010d"), context.temp_allocator)
 	testing.expect(t, signed_by(key, transmute([]byte)sums, signature))
 
 	tampered := "abc124  lurker-0.13.0-x86_64-setup.exe\n"
@@ -112,8 +111,26 @@ signatures_are_checked :: proc(t: ^testing.T) {
 @(test)
 update_public_key_is_valid :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
-	bytes, ok := hex.decode(transmute([]byte)string(UPDATE_PUBLIC_KEY), context.temp_allocator)
+	bytes, ok := decode_hex(UPDATE_PUBLIC_KEY, context.temp_allocator)
 	testing.expect(t, ok && len(bytes) == ed25519.PUBLIC_KEY_SIZE)
 	key: ed25519.Public_Key
 	testing.expect(t, ok && ed25519.public_key_set_bytes(&key, bytes))
+}
+
+// Hex in either case decodes; an odd length or a non-hex digit doesn't.
+@(test)
+hex_is_decoded :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	bytes, ok := decode_hex("00ff7Fa0", context.temp_allocator)
+	testing.expect(t, ok)
+	testing.expect_value(t, len(bytes), 4)
+	if ok && len(bytes) == 4 {
+		testing.expect(t, bytes[0] == 0x00 && bytes[1] == 0xff && bytes[2] == 0x7f && bytes[3] == 0xa0)
+	}
+	_, ok = decode_hex("abc", context.temp_allocator)
+	testing.expect(t, !ok)
+	_, ok = decode_hex("zz", context.temp_allocator)
+	testing.expect(t, !ok)
+	bytes, ok = decode_hex("", context.temp_allocator)
+	testing.expect(t, ok && len(bytes) == 0)
 }

@@ -2,7 +2,6 @@ package app
 
 import "core:crypto/ed25519"
 import "core:crypto/sha2"
-import "core:encoding/hex"
 import "core:encoding/json"
 import "core:fmt"
 import "core:log"
@@ -326,7 +325,7 @@ run_update_download_job :: proc(job: ^Job) {
 // Whether `signature` is a valid Ed25519 signature of `message` by the key
 // `public_key` (hex).
 signed_by :: proc(public_key: string, message, signature: []byte) -> bool {
-	key_bytes, hex_ok := hex.decode(transmute([]byte)public_key, context.temp_allocator)
+	key_bytes, hex_ok := decode_hex(public_key, context.temp_allocator)
 	if !hex_ok || len(key_bytes) != ed25519.PUBLIC_KEY_SIZE || len(signature) != ed25519.SIGNATURE_SIZE {
 		return false
 	}
@@ -335,6 +334,36 @@ signed_by :: proc(public_key: string, message, signature: []byte) -> bool {
 		return false
 	}
 	return ed25519.verify(&key, message, signature)
+}
+
+// `text` as bytes, two hex digits each. Not core:encoding/hex's decode, which
+// returns a bool in the Odin CI builds with and an error in newer ones.
+decode_hex :: proc(text: string, allocator := context.allocator) -> (bytes: []byte, ok: bool) {
+	if len(text) % 2 != 0 {
+		return nil, false
+	}
+	digit :: proc(c: byte) -> (byte, bool) {
+		switch c {
+		case '0' ..= '9':
+			return c - '0', true
+		case 'a' ..= 'f':
+			return c - 'a' + 10, true
+		case 'A' ..= 'F':
+			return c - 'A' + 10, true
+		}
+		return 0, false
+	}
+	bytes = make([]byte, len(text) / 2, allocator)
+	for &b, i in bytes {
+		hi, hi_ok := digit(text[2 * i])
+		lo, lo_ok := digit(text[2 * i + 1])
+		if !hi_ok || !lo_ok {
+			delete(bytes, allocator)
+			return nil, false
+		}
+		b = hi << 4 | lo
+	}
+	return bytes, true
 }
 
 // The SHA-256 that a sha256sum listing gives `name`, lowercase hex.
