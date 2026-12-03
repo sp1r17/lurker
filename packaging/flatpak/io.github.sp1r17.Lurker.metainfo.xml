@@ -49,6 +49,11 @@
     <category>Video</category>
   </categories>
   <releases>
+    <release version="0.15.0" date="2026-12-03">
+      <description>
+        <p>Lurker can be used from the keyboard: Tab and the arrow keys outline any button, card or setting, and Enter or Space clicks it. All text now meets WCAG's 4.5:1 contrast in both themes and every accent colour, menus stay inside the window at large text sizes, and the shortcut list (?) scrolls when it doesn't fit.</p>
+      </description>
+    </release>
     <release version="0.14.2" date="2026-12-02">
       <description>
         <p>A new Video enhancement setting, Sharp, uses NVIDIA Image Scaling: it upscales the video with sharper edges when it's drawn bigger than its size, and sharpens it otherwise. U turns it on or off to compare. Not on macOS.</p>
