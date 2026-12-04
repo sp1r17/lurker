@@ -627,8 +627,9 @@ giphy_url_allowed :: proc(url: string) -> bool {
 // Replaces words in the message's text fragments that name a third-party emote,
 // the channel's (`channel`, may be nil) or global. For the user's own messages,
 // which come without Twitch's emote positions, `own` (may be nil) are the
-// user's Twitch emotes, tried first.
-apply_third_party_emotes :: proc(m: ^Chat_Message, channel, global: ^Emotes, own: ^User_Emotes = nil) {
+// user's Twitch emotes, tried first: those they can use in `own_channel`, as
+// others see only those as emotes.
+apply_third_party_emotes :: proc(m: ^Chat_Message, channel, global: ^Emotes, own: ^User_Emotes = nil, own_channel := "") {
 	if m.kind == .System {
 		return
 	}
@@ -657,6 +658,7 @@ apply_third_party_emotes :: proc(m: ^Chat_Message, channel, global: ^Emotes, own
 			is_own := false
 			if own != nil {
 				e, is_own = own[word]
+				is_own = is_own && user_emote_usable(e, own_channel)
 			}
 			if is_own {
 				flush(&pending, &m.fragments, &glue)

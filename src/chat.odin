@@ -379,9 +379,17 @@ send_outgoing :: proc(chat: ^Chat, h: ^curl.CURL) -> bool {
 }
 
 // Our own message as Twitch would have sent it to others, styled from USERSTATE.
+// A USERSTATE answering a send carries that message's `id`, which isn't this
+// one's: left out, as our own messages are the ones without an ID.
 own_message :: proc(login, channel, user_tags, text: string) -> Chat_Message {
+	kept := make([dynamic]string, context.temp_allocator)
+	for tag in strings.split(user_tags, ";", context.temp_allocator) {
+		if tag != "" && tag != "id" && !strings.has_prefix(tag, "id=") {
+			append(&kept, tag)
+		}
+	}
 	msg := Irc_Message {
-		tags    = user_tags,
+		tags    = strings.join(kept[:], ";", context.temp_allocator),
 		prefix  = fmt.tprintf("%s!%s@%s.tmi.twitch.tv", login, login, login),
 		command = "PRIVMSG",
 		params  = {fmt.tprintf("#%s", channel), text},
