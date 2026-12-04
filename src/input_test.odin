@@ -74,6 +74,50 @@ own_messages_use_userstate :: proc(t: ^testing.T) {
 }
 
 @(test)
+own_messages_drop_sent_message_id :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	// The USERSTATE after a send names the message just sent.
+	m := own_message("me", "chan", "color=#00FF00;display-name=Me;id=abc-123;mod=0", "Kappa")
+	defer destroy_chat_message(m)
+	testing.expect_value(t, m.id, "")
+	testing.expect_value(t, m.name, "Me")
+
+	v: Chat_View
+	defer chat_view_destroy(&v)
+	a: Assets
+	defer user_emotes_destroy(&a.user_emotes)
+	a.user_emotes[strings.clone("Kappa")] = User_Emote {
+		emote = {url_1x = strings.clone("https://e/1"), url_2x = strings.clone("https://e/2")},
+		owner = strings.clone("twitch"),
+		label = strings.clone("Twitch"),
+	}
+	chat_view_add(&v, &a, 1, 400, []Chat_Message{own_message("me", "chan", "id=abc-123", "Kappa")}, "me")
+	testing.expect_value(t, v.messages[0].fragments[0].kind, Fragment_Kind.Emote)
+}
+
+@(test)
+own_follower_emotes_only_in_their_channel :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	a: Assets
+	defer user_emotes_destroy(&a.user_emotes)
+	a.user_emotes[strings.clone("moonHi")] = User_Emote {
+		emote = {url_1x = strings.clone("https://e/1"), url_2x = strings.clone("https://e/2")},
+		owner = strings.clone("moonmoon"),
+		follower_only = true,
+		label = strings.clone("moonmoon follower"),
+	}
+	for channel in ([]string{"moonmoon", "lirik"}) {
+		channel := channel
+		v := Chat_View{channel = &channel}
+		defer chat_view_destroy(&v)
+		chat_view_add(&v, &a, 1, 400, []Chat_Message{own_message("me", channel, "", "moonHi")}, "me")
+		// Others see it as text outside moonmoon's chat, so we do too.
+		want := Fragment_Kind.Emote if channel == "moonmoon" else .Text
+		testing.expect_value(t, v.messages[0].fragments[0].kind, want)
+	}
+}
+
+@(test)
 selection_replaces_and_deletes :: proc(t: ^testing.T) {
 	ti: Text_Input
 	defer input_destroy(&ti)

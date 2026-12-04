@@ -261,6 +261,9 @@ Chat_View :: struct {
 	rules:      ^Chat_Rules,
 	// The channel's reward names (owned by the pane), or nil.
 	rewards:    ^Rewards,
+	// The channel's login (owned by the pane), or nil: which of the user's
+	// emotes their own messages there can show.
+	channel:    ^string,
 	scroll:     f32,
 	// Set while drawing: the furthest the view can scroll, where the "more
 	// messages below" bar is (zero size when hidden), and where names are.
@@ -382,7 +385,7 @@ chat_view_add :: proc(v: ^Chat_View, a: ^Assets, scale, width: f32, new_messages
 		}
 		// Our own messages are the only ones without an ID.
 		own := added.id == "" && added.kind != .System && mine
-		apply_third_party_emotes(added, v.emotes, &a.emotes, &a.user_emotes if own else nil)
+		apply_third_party_emotes(added, v.emotes, &a.emotes, &a.user_emotes if own else nil, v.channel^ if v.channel != nil else "")
 		apply_emoji(added, &a.emoji)
 		apply_reward_label(v.rewards, added)
 		added.own = mine && added.kind != .System

@@ -92,6 +92,7 @@ pane_new :: proc(app: ^App) -> ^Chat_Pane {
 	p.id = app.next_pane_id
 	p.view.emotes = &p.emotes
 	p.view.rewards = &p.rewards
+	p.view.channel = &p.channel
 	p.view.rules = &app.layout.chat
 	return p
 }
