@@ -721,7 +721,7 @@ paste :: proc(ti: ^Text_Input) {
 completion_names :: proc(app: ^App, p: ^Chat_Pane) -> (emote_names, user_names: []string) {
 	emotes := make([dynamic]string, context.temp_allocator)
 	for name, e in app.assets.user_emotes {
-		if user_emote_usable(e, p.channel) {
+		if user_emote_usable(e, p.channel) && !e.alias {
 			append(&emotes, name)
 		}
 	}

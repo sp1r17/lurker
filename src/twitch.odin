@@ -799,25 +799,37 @@ set_category_follow :: proc(client_id, token, game_id: string, follow: bool) -> 
 }
 
 // An emote the signed-in user can use in chat, as GraphQL describes it: its
-// name, ID, type ("SUBSCRIPTIONS", "FOLLOWER", "GLOBALS", ...) and channel.
+// name, ID, type ("SUBSCRIPTIONS", "FOLLOWER", "GLOBALS", ...) and channel. An
+// alias is another way of typing a smiley (":-)" for ":)"), left out of lists.
 Twitch_User_Emote :: struct {
 	token: string,
 	id:    string,
 	type:  string,
 	owner: string,
+	alias: bool,
 }
 
 // The emotes the signed-in user can use: global ones, and those from their
 // subscriptions, follows and the like. Helix needs a scope the sign-in doesn't
 // ask for, so this uses GraphQL. Allocated with the temp allocator.
 get_user_emotes :: proc(client_id, token: string) -> (emotes: []Twitch_User_Emote, err: Twitch_Error) {
-	body := gql_post(client_id, token, "query { currentUser { emoteSets { owner { login } emotes { id token type } } } }") or_return
+	body := gql_post(
+		client_id,
+		token,
+		`query { currentUser { emoteSets { owner { login } emotes { id token type } } } smilies: emoteSet(id: "0") { emotes { id token } } }`,
+	) or_return
 	return parse_user_emotes_response(body)
 }
 
 parse_user_emotes_response :: proc(body: []byte) -> (emotes: []Twitch_User_Emote, err: Twitch_Error) {
 	r: struct {
 		data:   struct {
+			smilies:     Maybe(struct {
+				emotes: []struct {
+					id:    string,
+					token: string,
+				},
+			}),
 			currentUser: Maybe(struct {
 				emoteSets: []struct {
 					owner:  Maybe(struct {
@@ -846,21 +858,43 @@ parse_user_emotes_response :: proc(body: []byte) -> (emotes: []Twitch_User_Emote
 		return nil, .Unauthorized
 	}
 	list := make([dynamic]Twitch_User_Emote, context.temp_allocator)
+	// The old smilies, like ":)", are named by patterns ("\:-?\)") here: typing
+	// the pattern wouldn't send them. The global set names each way of typing one.
+	smiley_ids := make(map[string]bool, context.temp_allocator)
 	for set in user.emoteSets {
 		owner := ""
 		if o, has_owner := set.owner.?; has_owner {
 			owner = o.login
 		}
 		for e in set.emotes {
-			// The old smilies, like ":)", are named by patterns ("\:-?\)"): typing the
-			// pattern wouldn't send them.
-			if e.token == "" || strings.contains_rune(e.token, '\\') {
+			if strings.contains_rune(e.token, '\\') {
+				smiley_ids[e.id] = true
 				continue
 			}
-			append(&list, Twitch_User_Emote{e.token, e.id, e.type, owner})
+			if e.token != "" {
+				append(&list, Twitch_User_Emote{e.token, e.id, e.type, owner, false})
+			}
+		}
+	}
+	if smilies, has_smilies := r.data.smilies.?; has_smilies {
+		for e in smilies.emotes {
+			if e.token != "" && !is_word_token(e.token) {
+				append(&list, Twitch_User_Emote{e.token, e.id, "SMILIES", "", !smiley_ids[e.id]})
+			}
 		}
 	}
 	return list[:], .None
+}
+
+// Whether an emote's name is a word, as all but the smilies are.
+@(private = "file")
+is_word_token :: proc(token: string) -> bool {
+	for c in token {
+		if !(c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 // The logins of every channel the user follows, from Helix (GraphQL's list of
@@ -1547,6 +1581,12 @@ get_finished_drops :: proc(client_id, token: string) -> (drops: []Finished_Drop,
 parse_finished_drops_response :: proc(body: []byte) -> (drops: []Finished_Drop, err: Twitch_Error) {
 	r: struct {
 		data:   struct {
+			smilies:     Maybe(struct {
+				emotes: []struct {
+					id:    string,
+					token: string,
+				},
+			}),
 			currentUser: Maybe(struct {
 				inventory: Maybe(struct {
 					dropCampaignsInProgress: []struct {

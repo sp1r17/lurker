@@ -47,7 +47,7 @@ emote_picker_matches :: proc(user: ^User_Emotes, channel_login: string, channel,
 	seen := make(map[string]bool, context.temp_allocator)
 	if user != nil {
 		for name, e in user {
-			if !user_emote_usable(e, channel_login) {
+			if !user_emote_usable(e, channel_login) || e.alias {
 				continue
 			}
 			seen[name] = true

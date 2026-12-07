@@ -10,6 +10,9 @@ User_Emote :: struct {
 	// that channel's chat (follower emotes).
 	owner:         string,
 	follower_only: bool,
+	// Another way of typing a smiley (":-)" for ":)"): shown in the user's
+	// messages, left out of the picker and Tab completion.
+	alias:         bool,
 	// Where it's from, for the emote picker: "moonmoon", "Twitch".
 	label:         string,
 }
@@ -105,6 +108,7 @@ run_user_emotes_job :: proc(job: ^Job) {
 			emote = {url_1x = fmt.aprintf(TWITCH_EMOTE_URL, e.id, "1.0"), url_2x = fmt.aprintf(TWITCH_EMOTE_URL, e.id, "2.0")},
 			owner = strings.clone(e.owner),
 			follower_only = e.type == "FOLLOWER",
+			alias = e.alias,
 			label = strings.clone(label),
 		}
 	}

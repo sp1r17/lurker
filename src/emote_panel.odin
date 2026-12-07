@@ -47,7 +47,7 @@ emote_panel_sections :: proc(user: ^User_Emotes, channel_login: string, channel,
 	}
 	if user != nil {
 		for name, e in user {
-			if user_emote_usable(e, channel_login) {
+			if user_emote_usable(e, channel_login) && !e.alias {
 				seen[name] = true
 				append(&section_for(&sections, e.label).items, Panel_Item{name = name, emote = e.emote})
 			}

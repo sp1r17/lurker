@@ -96,6 +96,30 @@ own_messages_drop_sent_message_id :: proc(t: ^testing.T) {
 }
 
 @(test)
+own_messages_show_smilies :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	v: Chat_View
+	defer chat_view_destroy(&v)
+	a: Assets
+	defer user_emotes_destroy(&a.user_emotes)
+	for name in ([]string{":)", ":-)"}) {
+		a.user_emotes[strings.clone(name)] = User_Emote {
+			emote = {url_1x = strings.clone("https://e/1"), url_2x = strings.clone("https://e/2")},
+			owner = strings.clone(""),
+			alias = name == ":-)",
+			label = strings.clone("Twitch"),
+		}
+	}
+	chat_view_add(&v, &a, 1, 400, []Chat_Message{own_message("me", "chan", "", "hi :) :-)")}, "me")
+	frags := v.messages[0].fragments
+	testing.expect_value(t, len(frags), 3)
+	testing.expect_value(t, frags[1].kind, Fragment_Kind.Emote)
+	testing.expect_value(t, frags[1].text, ":)")
+	testing.expect_value(t, frags[2].kind, Fragment_Kind.Emote)
+	testing.expect_value(t, frags[2].text, ":-)")
+}
+
+@(test)
 own_follower_emotes_only_in_their_channel :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	a: Assets
