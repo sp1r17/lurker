@@ -148,13 +148,22 @@ user_emotes_parse :: proc(t: ^testing.T) {
 	defer free_all(context.temp_allocator)
 	body := `{"data":{"currentUser":{"emoteSets":[` +
 		`{"owner":{"login":"moonmoon"},"emotes":[{"id":"1","token":"moon2L","type":"SUBSCRIPTIONS"}]},` +
-		`{"owner":null,"emotes":[{"id":"2","token":"Kappa","type":"GLOBALS"},{"id":"3","token":"\\:-?\\)","type":"SMILIES"}]}]}}}`
+		`{"owner":null,"emotes":[{"id":"2","token":"Kappa","type":"GLOBALS"},{"id":"3","token":"\\:-?\\)","type":"SMILIES"}]}]},` +
+		`"smilies":{"emotes":[{"id":"2","token":"Kappa"},{"id":"3","token":":)"},{"id":"557","token":":-)"},{"id":"587","token":":\\"}]}}}`
 	emotes, err := parse_user_emotes_response(transmute([]byte)body)
 	testing.expect_value(t, err, Twitch_Error.None)
-	testing.expect_value(t, len(emotes), 2)
+	testing.expect_value(t, len(emotes), 5)
 	testing.expect_value(t, emotes[0].owner, "moonmoon")
 	testing.expect_value(t, emotes[1].token, "Kappa")
 	testing.expect_value(t, emotes[1].owner, "")
+	// The pattern is left out; the smiley comes from the global set by what's
+	// typed, its other spellings as aliases.
+	testing.expect_value(t, emotes[2].token, ":)")
+	testing.expect_value(t, emotes[2].id, "3")
+	testing.expect_value(t, emotes[2].alias, false)
+	testing.expect_value(t, emotes[3].token, ":-)")
+	testing.expect_value(t, emotes[3].alias, true)
+	testing.expect_value(t, emotes[4].token, ":\\")
 }
 
 @(test)
