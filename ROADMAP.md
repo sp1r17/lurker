@@ -104,6 +104,13 @@ README, and rely on.
 
 ## Before 1.0
 
+What twitch.tv shows viewers that Lurker doesn't yet:
+
+- Power-ups in chat: gigantified emotes and message effects
+- Cheer emotes in Bits messages, instead of plain text
+- Hype Trains, sub and follower goals, and charity drives above the chat
+- A channel's About page: its description, panels, schedule and social links
+
 Left over from 0.14:
 
 - More testing on Windows, and taking the "new and hasn't had much testing"
