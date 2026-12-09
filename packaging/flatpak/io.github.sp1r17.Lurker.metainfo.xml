@@ -49,6 +49,11 @@
     <category>Video</category>
   </categories>
   <releases>
+    <release version="0.15.2" date="2026-12-09">
+      <description>
+        <p>Smilies like :) show again in your own messages. Drops that need a game account linked first are no longer announced as claimed every time a stream is opened: Lurker now skips them until the account is linked, and only reports a drop once Twitch has really claimed it.</p>
+      </description>
+    </release>
     <release version="0.15.1" date="2026-12-04">
       <description>
         <p>Twitch emotes show again in your own messages: only the first message sent in a chat showed them. Follower-only emotes now show in your messages only in their own channel, as everyone else sees them.</p>
