@@ -498,7 +498,9 @@ finished_drops_are_found :: proc(t: ^testing.T) {
 		`{"game":{"name":"Cyberpunk 2077"},"timeBasedDrops":[` +
 		`{"name":"Quadra Paintjobs","self":{"dropInstanceID":null,"isClaimed":false}},` +
 		`{"name":"Jacket","self":{"dropInstanceID":"1#2#3","isClaimed":false}},` +
-		`{"name":"Hat","self":{"dropInstanceID":"1#2#4","isClaimed":true}}]}]}}}}`
+		`{"name":"Hat","self":{"dropInstanceID":"1#2#4","isClaimed":true}}]},` +
+		`{"self":{"isAccountConnected":false},"game":{"name":"Warzone"},"timeBasedDrops":[` +
+		`{"name":"Emblem","self":{"dropInstanceID":"4#5#6","isClaimed":false}}]}]}}}}`
 	drops, err := parse_finished_drops_response(transmute([]byte)body)
 	testing.expect_value(t, err, Twitch_Error.None)
 	testing.expect_value(t, len(drops), 1)
