@@ -1572,9 +1572,11 @@ Finished_Drop :: struct {
 }
 
 // The signed-in user's drops that are finished and waiting to be claimed, from
-// their campaigns in progress. Twitch's site internals, not a documented API.
+// their campaigns in progress, leaving out campaigns that need a game account
+// linked first: claiming those fails. Twitch's site internals, not a documented
+// API.
 get_finished_drops :: proc(client_id, token: string) -> (drops: []Finished_Drop, err: Twitch_Error) {
-	body := gql_post(client_id, token, "query { currentUser { inventory { dropCampaignsInProgress { game { name } timeBasedDrops { name self { dropInstanceID isClaimed } } } } } }") or_return
+	body := gql_post(client_id, token, "query { currentUser { inventory { dropCampaignsInProgress { self { isAccountConnected } game { name } timeBasedDrops { name self { dropInstanceID isClaimed } } } } } }") or_return
 	return parse_finished_drops_response(body)
 }
 
@@ -1590,6 +1592,9 @@ parse_finished_drops_response :: proc(body: []byte) -> (drops: []Finished_Drop, 
 			currentUser: Maybe(struct {
 				inventory: Maybe(struct {
 					dropCampaignsInProgress: []struct {
+						self:           Maybe(struct {
+							isAccountConnected: bool,
+						}),
 						game:           Maybe(struct {
 							name: string,
 						}),
@@ -1617,6 +1622,9 @@ parse_finished_drops_response :: proc(body: []byte) -> (drops: []Finished_Drop, 
 	inventory := user.inventory.? or_else {}
 	list := make([dynamic]Finished_Drop, context.temp_allocator)
 	for c in inventory.dropCampaignsInProgress {
+		if campaign, ok := c.self.?; ok && !campaign.isAccountConnected {
+			continue
+		}
 		game := c.game.? or_else {}
 		for d in c.timeBasedDrops {
 			self := d.self.? or_else {}
@@ -1628,7 +1636,9 @@ parse_finished_drops_response :: proc(body: []byte) -> (drops: []Finished_Drop, 
 	return list[:], .None
 }
 
-// Claims finished drop `instance_id` for the signed-in user.
+// Claims finished drop `instance_id` for the signed-in user. Twitch can answer
+// without an error yet not claim it (an account not linked, say): only status
+// ELIGIBLE_FOR_ALL is a claim.
 claim_drop :: proc(client_id, token, instance_id: string) -> Twitch_Error {
 	variables := make(map[string]string, context.temp_allocator)
 	variables["id"] = instance_id
@@ -1649,8 +1659,13 @@ claim_drop :: proc(client_id, token, instance_id: string) -> Twitch_Error {
 		log.warnf("claiming a drop failed: %s", r.errors[0].message)
 	}
 	check_errors(r.errors) or_return
-	if _, ok := r.data.claimDropRewards.?; !ok {
+	result, ok := r.data.claimDropRewards.?
+	if !ok {
 		return .Bad_Json
+	}
+	if result.status != "ELIGIBLE_FOR_ALL" {
+		log.warnf("claiming a drop failed: %s", result.status)
+		return .Bad_Status
 	}
 	return .None
 }
