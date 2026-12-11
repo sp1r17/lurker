@@ -39,6 +39,7 @@ Setting_Switch :: enum {
 	Auto_Quality,
 	Catch_Up,
 	Smooth_Motion,
+	Captions,
 	Claim_Bonus,
 	Claim_Drops,
 }
@@ -50,6 +51,10 @@ Setting_Choice :: enum {
 	Video_Enhancement,
 	Audio_Device,
 	Audio_Delay,
+	Caption_Position,
+	Caption_Size,
+	Caption_Colour,
+	Caption_Background,
 	Chat_Overlay_Position,
 	Chat_Overlay_Size,
 	Chat_Overlay_Background,
@@ -427,6 +432,8 @@ setting_on :: proc(app: ^App, s: Setting_Switch) -> bool {
 		return !l.catch_up_off
 	case .Smooth_Motion:
 		return l.smooth_motion
+	case .Captions:
+		return l.captions
 	case .Claim_Bonus:
 		return !l.bonus_off
 	case .Claim_Drops:
@@ -465,6 +472,18 @@ setting_value :: proc(app: ^App, c: Setting_Choice) -> string {
 		return "Not connected: system default for now"
 	case .Audio_Delay:
 		return "None" if l.audio_delay_ms == 0 else fmt.tprintf("%d ms", l.audio_delay_ms)
+	case .Caption_Position:
+		labels := CAPTION_POSITION_LABELS
+		return labels[l.caption_position]
+	case .Caption_Size:
+		labels := CAPTION_SIZE_LABELS
+		return labels[l.caption_size]
+	case .Caption_Colour:
+		labels := CAPTION_COLOUR_LABELS
+		return labels[l.caption_colour]
+	case .Caption_Background:
+		labels := CAPTION_BACKGROUND_LABELS
+		return labels[l.caption_background]
 	case .Chat_Overlay_Position:
 		if l.chat_overlay_box[2] > 0 {
 			return "Custom (dragged)"
@@ -550,6 +569,18 @@ setting_next :: proc(app: ^App, c: Setting_Choice) {
 		delays := AUDIO_DELAYS
 		l.audio_delay_ms = next(delays[:], l.audio_delay_ms)
 		player_set_audio_delay(&app.player, l.audio_delay_ms)
+	case .Caption_Position:
+		l.caption_position = Caption_Position((int(l.caption_position) + 1) % len(Caption_Position))
+		player_set_caption_style(&app.player, l)
+	case .Caption_Size:
+		l.caption_size = Caption_Size((int(l.caption_size) + 1) % len(Caption_Size))
+		player_set_caption_style(&app.player, l)
+	case .Caption_Colour:
+		l.caption_colour = Caption_Colour((int(l.caption_colour) + 1) % len(Caption_Colour))
+		player_set_caption_style(&app.player, l)
+	case .Caption_Background:
+		l.caption_background = Caption_Background((int(l.caption_background) + 1) % len(Caption_Background))
+		player_set_caption_style(&app.player, l)
 	case .Chat_Overlay_Position:
 		// A dragged box goes back to the corner shown before it was dragged.
 		if l.chat_overlay_box[2] > 0 {
@@ -700,6 +731,8 @@ setting_toggle :: proc(app: ^App, s: Setting_Switch) {
 	case .Smooth_Motion:
 		app.layout.smooth_motion = !app.layout.smooth_motion
 		layout_save(&app.layout)
+	case .Captions:
+		set_captions(app, !app.layout.captions)
 	case .Notify_Changes:
 		app.layout.notify_changes = !app.layout.notify_changes
 		layout_save(&app.layout)
@@ -871,6 +904,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Auto_Quality    = "Lower the quality when the stream keeps buffering",
 		.Catch_Up        = "Catch up after the stream stalls",
 		.Smooth_Motion   = "Smooth motion on high refresh rate screens",
+		.Captions        = "Closed captions (J)",
 		.Claim_Bonus     = "Claim channel point bonuses automatically",
 		.Claim_Drops     = "Claim finished drops automatically",
 	}
@@ -880,6 +914,10 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Video_Enhancement = "Video enhancement",
 		.Audio_Device   = "Sound output",
 		.Audio_Delay    = "Show the video later, for Bluetooth headphones",
+		.Caption_Position        = "Captions: where",
+		.Caption_Size            = "Captions: size",
+		.Caption_Colour          = "Captions: colour",
+		.Caption_Background      = "Captions: background",
 		.Chat_Overlay_Position   = "Chat over the video: where",
 		.Chat_Overlay_Size       = "Chat over the video: size",
 		.Chat_Overlay_Background = "Chat over the video: background",
@@ -923,6 +961,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Auto_Quality    = "When a live stream stalls 3 times in a minute, it plays a step lower until you pick a quality again. The quality you picked stays saved.",
 		.Catch_Up        = "Plays a live stream 5% faster after a stall, until it's as close to live as before. Not after rewinding or pausing.",
 		.Smooth_Motion   = "Matches the video to your screen's refresh rate, blending frames where they don't line up, such as 60 fps at 144 Hz. Uses more of the graphics card. Not with low latency.",
+		.Captions        = "Shows the captions a streamer sends with the stream, over the video. Most streams have none. J turns them on and off while watching.",
 		.Claim_Bonus     = "Claims the bonus channel points Twitch offers every so often while you watch.",
 		.Claim_Drops     = "Claims drops as soon as you've finished earning them, and says so in chat.",
 	}
@@ -932,6 +971,10 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 		.Video_Enhancement = "Balanced smooths the banding Twitch's compression leaves in skies and gradients, and scales more sharply. Sharp adds NVIDIA Image Scaling (on any graphics card): it upscales the video when it's shown bigger than it is, such as 720p in a large window, and sharpens it otherwise. Both use more of the graphics card." when UPSCALE_SUPPORTED else "Balanced smooths the banding Twitch's compression leaves in skies and gradients, and scales more sharply. Uses more of the graphics card.",
 		.Audio_Device   = "Where the sound plays. System default follows whatever your system is set to.",
 		.Audio_Delay    = "Shows the video this much later, to match Bluetooth headphones that play the sound late.",
+		.Caption_Position        = "Where closed captions show over the video. As the stream sends them, they go where the streamer's captioning puts them, often the top left.",
+		.Caption_Size            = "How big closed captions are. They grow and shrink with the video.",
+		.Caption_Colour          = "The colour of closed captions' text.",
+		.Caption_Background      = "A dark box behind closed captions keeps them readable over bright pictures; an outline covers less of the video.",
 		.Chat_Overlay_Position   = "Which corner chat over the video sits in. Drag it on the video to put it anywhere.",
 		.Chat_Overlay_Size       = "How much of the video chat over it covers. Drag its edges on the video for any size.",
 		.Chat_Overlay_Background = "How see-through the background of chat over the video is.",
@@ -975,7 +1018,7 @@ draw_settings :: proc(app: ^App, content: Rect, floating := false) -> (heading: 
 	general_switches := []Setting_Switch{.Notifications, .Update_Checks} if NOTIFICATIONS_SUPPORTED else []Setting_Switch{.Update_Checks}
 	all_sections := [?]Section {
 		{title = "General", switches = general_switches, choices = {.Start_View, .Theme, .Accent}, text_size = true},
-		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Catch_Up, .Smooth_Motion, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Stream_Previews, .Mini_Player, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay}, language = true},
+		{title = "Streams", switches = {.Low_Latency, .Auto_Quality, .Catch_Up, .Smooth_Motion, .Captions, .Normalize_Audio, .Follow_Raids, .Next_Clip, .Stream_Previews, .Mini_Player, .Watch_Points, .Claim_Bonus, .Claim_Drops}, choices = {.Latency_Buffer, .Max_Quality, .Video_Enhancement, .Audio_Device, .Audio_Delay, .Caption_Position, .Caption_Size, .Caption_Colour, .Caption_Background}, language = true},
 		{title = "Live notifications", switches = {.Notify_Changes}, choices = {.Notify_For}, lists = {.Notify_Channels}, notifications = true},
 		{title = "Chat", switches = {.Chat_Sync, .Chat_Timestamps, .Chat_Highlight_Staff, .Chat_Highlight_Own, .Chat_Hide_Bots, .Chat_Hide_Badges, .Chat_Alternate_Lines, .Chat_Separators, .Chat_Still_Emotes, .Chat_Chatter_Count, .Chat_Mention_Sound, .Chat_Mention_Flash, .Chat_Pinned, .Chat_Prediction, .Chat_Poll, .Chat_Mod_Buttons, .Chat_Link_Previews, .Chat_Overlay}, choices = {.Chat_Overlay_Position, .Chat_Overlay_Size, .Chat_Overlay_Background}, lists = {.Highlights, .Highlight_People, .Highlight_Badges, .Ignored, .Ignored_Phrases, .Nicknames, .Custom_Commands}},
 		{title = "Shortcuts", shortcuts = true},

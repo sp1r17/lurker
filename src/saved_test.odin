@@ -93,7 +93,20 @@ layout_saves_its_version_and_reads_back :: proc(t: ^testing.T) {
 	layout_save(&again)
 	third := layout_load()
 	defer layout_destroy(&third)
-	testing.expect(t, third.smooth_motion && !third.catch_up_off && !third.bonus_off)
+	testing.expect(t, third.smooth_motion && !third.captions && !third.catch_up_off && !third.bonus_off)
+	testing.expect_value(t, third.caption_position, Caption_Position.Bottom)
+	testing.expect_value(t, third.caption_colour, Caption_Colour.White)
+	third.smooth_motion = false
+	third.captions = true
+	third.caption_position, third.caption_size, third.caption_colour, third.caption_background = .Stream, .Large, .Cyan, .Outline
+	layout_save(&third)
+	captions := layout_load()
+	defer layout_destroy(&captions)
+	testing.expect(t, captions.captions && !captions.smooth_motion && !captions.bonus_off)
+	testing.expect_value(t, captions.caption_position, Caption_Position.Stream)
+	testing.expect_value(t, captions.caption_size, Caption_Size.Large)
+	testing.expect_value(t, captions.caption_colour, Caption_Colour.Cyan)
+	testing.expect_value(t, captions.caption_background, Caption_Background.Outline)
 	testing.expect_value(t, third.multi_view, Multi_View.Grid)
 	third.theme, third.accent, third.multi_view = .Black, .Green, .Large
 	layout_save(&third)

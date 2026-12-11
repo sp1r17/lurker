@@ -176,6 +176,13 @@ player_init :: proc(p: ^Player) -> Player_Error {
 		// to list audio devices.
 		mpv.set_option_string(p.handle, "ao", "pulse,")
 	}
+	// Twitch's closed captions come inside the video (EIA-608), which mpv
+	// offers as a subtitle track once it has seen some: made up front instead,
+	// for streams whose captions start later or that were probed too briefly
+	// (low latency). Off until asked for (player_set_captions): left to mpv,
+	// some versions turned them on by themselves.
+	mpv.set_option_string(p.handle, "sub-create-cc-track", "yes")
+	mpv.set_option_string(p.handle, "sid", "no")
 	// "warn" includes a harmless ffmpeg warning for every Twitch segment.
 	mpv.request_log_messages(p.handle, "error")
 	if err := mpv.initialize(p.handle); err < 0 {
@@ -525,8 +532,15 @@ player_set_short_buffer :: proc(p: ^Player, short: bool) {
 	}
 }
 
+// Shows the stream's closed captions, or hides them; for what's playing and
+// what's next. A stream without any shows nothing either way.
+player_set_captions :: proc(p: ^Player, on: bool) {
+	player_command(p, {"set", "sid", "1" if on else "no"})
+}
+
 // Readies a player for a stream beside the one being watched (multi.odin):
-// playing, at normal speed, unheard, and timed as mpv does by default.
+// playing, at normal speed, unheard, without captions, and timed as mpv does
+// by default.
 player_set_behind :: proc(p: ^Player) {
 	player_command(p, {"set", "mute", "yes"})
 	p.stepping = false
@@ -534,6 +548,7 @@ player_set_behind :: proc(p: ^Player) {
 	player_set_speed(p, 1)
 	player_set_smooth(p, 0)
 	player_set_short_buffer(p, false)
+	player_set_captions(p, false)
 }
 
 // Pauses, or plays on.

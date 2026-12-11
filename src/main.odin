@@ -322,7 +322,7 @@ run :: proc(channels: []string, config: Config, video: Maybe(Twitch_Link) = nil)
 
 	app.layout = layout_load()
 	app.assets.rules = &app.layout.chat
-	apply_sound(&app)
+	apply_player_settings(&app)
 	a.renderer.text_scale = f32(app.layout.text_size) / 100
 	apply_theme(app.layout.theme, app.layout.accent)
 	defer layout_destroy(&app.layout)
