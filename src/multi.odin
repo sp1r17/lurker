@@ -272,7 +272,7 @@ multi_switch :: proc(app: ^App, x: ^Extra_Stream) -> bool {
 	// Its own, even if both were started at once: the channel points go by it.
 	w.started_at = stream_started_now(app)
 	w.controls_until = app.assets.now_ms + CONTROLS_START_MS
-	apply_sound(app)
+	apply_player_settings(app)
 	qualities_request(app, strings.concatenate({"https://twitch.tv/", w.channel}, context.temp_allocator))
 	history_add(&app.history, History_Entry{kind = .Live, id = w.channel, login = w.channel})
 	watch_join(app, restore = true)
@@ -437,7 +437,7 @@ spare_take_main :: proc(app: ^App) {
 		app.points.last_pos = nil
 	}
 	w.started_at = started_at
-	apply_sound(app)
+	apply_player_settings(app)
 }
 
 @(private = "file")

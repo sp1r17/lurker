@@ -107,8 +107,10 @@ Watch :: struct {
 	screenshot_until: int,
 	save_result:      Save_Result,
 	clip_seconds:     int,
-	// When the notice from switching upscaling with U goes, in assets.now_ms.
-	upscale_osd_until: int,
+	// The notice from switching upscaling with U, or captions with J, and when
+	// it goes, in assets.now_ms.
+	notice:           Watch_Notice,
+	notice_until:     int,
 	// Where the stream stats end, for the volume bar and that notice to go
 	// below them; 0 while they're hidden. Set while drawing.
 	stats_bottom:     f32,
@@ -959,6 +961,8 @@ watch_key :: proc(app: ^App, key: sdl.KeyboardEvent) -> bool {
 		multi_next_view(app)
 	case sdl.K_U:
 		watch_toggle_upscaling(app)
+	case sdl.K_J:
+		watch_toggle_captions(app)
 	case sdl.K_RETURN, sdl.K_KP_ENTER:
 		if (w.status == .Offline || w.status == .Ended) && w.vod_state == .Found {
 			watch_play_vod(app)
@@ -980,13 +984,14 @@ set_volume :: proc(app: ^App, volume: int, muted: bool) {
 	apply_volume(app)
 	app.watch.volume_osd_until = app.assets.now_ms + VOLUME_OSD_MS
 	// They show in the same place.
-	app.watch.upscale_osd_until = 0
+	app.watch.notice_until = 0
 	layout_save(l)
 }
 
-// Tells mpv everything saved about the sound, as for a player that's now the one
-// heard.
-apply_sound :: proc(app: ^App) {
+// Tells mpv everything saved about the sound, and the captions, as for a player
+// that's now the one heard and watched.
+apply_player_settings :: proc(app: ^App) {
+	player_set_captions(&app.player, app.layout.captions)
 	player_set_normalize(&app.player, app.layout.normalize_audio)
 	player_set_audio_device(&app.player, app.layout.audio_device)
 	player_set_audio_delay(&app.player, app.layout.audio_delay_ms)
@@ -1035,7 +1040,7 @@ draw_volume :: proc(app: ^App) {
 
 // ms until the volume bar hides, for the main loop's wait; -1 if it isn't showing.
 volume_osd_wait :: proc(app: ^App) -> int {
-	left := max(app.watch.volume_osd_until, app.watch.upscale_osd_until) - app.assets.now_ms
+	left := max(app.watch.volume_osd_until, app.watch.notice_until) - app.assets.now_ms
 	return left if app.screen == .Watch && left > 0 else -1
 }
 
@@ -1050,12 +1055,40 @@ watch_toggle_upscaling :: proc(app: ^App) {
 	if !player_set_upscaling(&app.player, !app.player.upscaling) {
 		return
 	}
-	w.upscale_osd_until = app.assets.now_ms + VOLUME_OSD_MS
+	watch_notice(app, .Sharp)
+}
+
+// Shows Twitch's closed captions, or hides them, and remembers it.
+set_captions :: proc(app: ^App, on: bool) {
+	app.layout.captions = on
+	player_set_captions(&app.player, on)
+	layout_save(&app.layout)
+}
+
+// Turns the captions on or off while watching, and says which they are now.
+@(private = "file")
+watch_toggle_captions :: proc(app: ^App) {
+	set_captions(app, !app.layout.captions)
+	watch_notice(app, .Captions)
+}
+
+// What the notice where the volume bar shows is about.
+Watch_Notice :: enum {
+	Sharp,
+	Captions,
+}
+
+// Shows the notice about `n`, in place of the volume bar.
+@(private = "file")
+watch_notice :: proc(app: ^App, n: Watch_Notice) {
+	w := &app.watch
+	w.notice = n
+	w.notice_until = app.assets.now_ms + VOLUME_OSD_MS
 	w.volume_osd_until = 0
 }
 
-// Where the volume bar and the U notice go, 16 px above their top: below the
-// stream info bar while that's showing, and below the stream stats.
+// Where the volume bar and the U and J notices go, 16 px above their top:
+// below the stream info bar while that's showing, and below the stream stats.
 @(private = "file")
 osd_top :: proc(app: ^App) -> f32 {
 	w := &app.watch
@@ -1066,11 +1099,12 @@ osd_top :: proc(app: ^App) -> f32 {
 	return top
 }
 
-// The notice from U, where the volume bar shows: what upscaling is doing now.
+// The notice from U or J, where the volume bar shows: what upscaling is doing
+// now, or whether captions are on.
 @(private = "file")
-draw_upscale_osd :: proc(app: ^App) {
+draw_notice :: proc(app: ^App) {
 	w := &app.watch
-	if app.assets.now_ms >= w.upscale_osd_until {
+	if app.assets.now_ms >= w.notice_until {
 		return
 	}
 	r := &app.assets.renderer
@@ -1078,8 +1112,14 @@ draw_upscale_osd :: proc(app: ^App) {
 	size := BROWSE_CARD_TEXT_SIZE * scale
 	pad := 10 * scale
 	lh := line_height(r, .Bold, size)
-	s := app.player.stats
-	label := fmt.tprintf("Sharp: %s", upscaling_text(app.player.upscaling, {s.width.? or_else 0, s.height.? or_else 0}, {w.video_rect.w, w.video_rect.h}))
+	label: string
+	switch w.notice {
+	case .Sharp:
+		s := app.player.stats
+		label = fmt.tprintf("Sharp: %s", upscaling_text(app.player.upscaling, {s.width.? or_else 0, s.height.? or_else 0}, {w.video_rect.w, w.video_rect.h}))
+	case .Captions:
+		label = "Captions on" if app.layout.captions else "Captions off"
+	}
 	top := osd_top(app)
 	panel := Rect{w.video_rect.x + 16 * scale, top + 16 * scale, text_width(r, .Bold, size, label) + 2 * pad, lh + 2 * pad}
 	draw_rect(r, panel, CHAT_TOGGLE_BACKGROUND)
@@ -1319,7 +1359,7 @@ draw_watch :: proc(app: ^App) {
 	draw_stream_info(app)
 	draw_stream_stats(app)
 	draw_volume(app)
-	draw_upscale_osd(app)
+	draw_notice(app)
 	draw_resume_notice(app)
 	draw_screenshot_notice(app)
 	draw_controls(app)
