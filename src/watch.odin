@@ -992,6 +992,7 @@ set_volume :: proc(app: ^App, volume: int, muted: bool) {
 // that's now the one heard and watched.
 apply_player_settings :: proc(app: ^App) {
 	player_set_captions(&app.player, app.layout.captions)
+	player_set_caption_style(&app.player, &app.layout)
 	player_set_normalize(&app.player, app.layout.normalize_audio)
 	player_set_audio_device(&app.player, app.layout.audio_device)
 	player_set_audio_delay(&app.player, app.layout.audio_delay_ms)

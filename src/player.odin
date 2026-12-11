@@ -183,9 +183,6 @@ player_init :: proc(p: ^Player) -> Player_Error {
 	// some versions turned them on by themselves.
 	mpv.set_option_string(p.handle, "sub-create-cc-track", "yes")
 	mpv.set_option_string(p.handle, "sid", "no")
-	// On a dark box, as captions are on TV: outlined white text was lost over
-	// bright pictures.
-	mpv.set_option_string(p.handle, "sub-border-style", "background-box")
 	// "warn" includes a harmless ffmpeg warning for every Twitch segment.
 	mpv.request_log_messages(p.handle, "error")
 	if err := mpv.initialize(p.handle); err < 0 {

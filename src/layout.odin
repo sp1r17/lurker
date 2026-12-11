@@ -54,8 +54,13 @@ Layout :: struct {
 	auto_quality_off: bool,
 	catch_up_off: bool,
 	smooth_motion: bool,
-	// Twitch's closed captions shown, where a stream has them.
+	// Twitch's closed captions shown, where a stream has them, and how they
+	// look (captions.odin).
 	captions:      bool,
+	caption_position:   Caption_Position,
+	caption_size:       Caption_Size,
+	caption_colour:     Caption_Colour,
+	caption_background: Caption_Background,
 	// Not claiming channel point bonuses (bonus.odin), or finished drops
 	// (drops.odin).
 	bonus_off:        bool,
@@ -187,6 +192,10 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 		catch_up_off:     bool,
 		smooth_motion:    bool,
 		captions:         bool,
+		caption_position:   string,
+		caption_size:       string,
+		caption_colour:     string,
+		caption_background: string,
 		bonus_off:        bool,
 		drops_off:        bool,
 		audio_device:    string,
@@ -265,6 +274,10 @@ parse_layout :: proc(data: []byte, l: ^Layout) -> bool {
 	l.catch_up_off = saved.catch_up_off
 	l.smooth_motion = saved.smooth_motion
 	l.captions = saved.captions
+	l.caption_position = enum_from_name(Caption_Position, saved.caption_position, Caption_Position.Bottom)
+	l.caption_size = enum_from_name(Caption_Size, saved.caption_size, Caption_Size.Medium)
+	l.caption_colour = enum_from_name(Caption_Colour, saved.caption_colour, Caption_Colour.White)
+	l.caption_background = enum_from_name(Caption_Background, saved.caption_background, Caption_Background.Box)
 	l.bonus_off = saved.bonus_off
 	l.drops_off = saved.drops_off
 	if saved.audio_device != "" {
@@ -440,6 +453,10 @@ layout_save :: proc(l: ^Layout) {
 		catch_up_off:     bool,
 		smooth_motion:    bool,
 		captions:         bool,
+		caption_position:   string,
+		caption_size:       string,
+		caption_colour:     string,
+		caption_background: string,
 		bonus_off:        bool,
 		drops_off:        bool,
 		audio_device:    string,
@@ -491,7 +508,7 @@ layout_save :: proc(l: ^Layout) {
 		theme:             string,
 		accent:            string,
 		multi_view:        string,
-	}{LAYOUT_VERSION, l.splits, l.volume, l.muted, quality_name(l.quality), l.low_latency, l.raids_off, l.mini_player_off, l.stats, l.chat_sync, l.latency_buffer_ms, l.max_height, fmt.tprint(l.video_enhancement), l.next_clip_off, l.previews_off, l.points_off, l.normalize_audio, l.auto_quality_off, l.catch_up_off, l.smooth_motion, l.captions, l.bonus_off, l.drops_off, l.audio_device, l.audio_delay_ms, l.stream_sort, l.start_view, l.hide_chat, l.text_size, l.notifications_off, l.notify_only, l.notify_changes, l.notify_muted[:], l.notify_chosen[:], l.chat.highlights[:], l.chat.ignored[:], l.chat.ignored_phrases[:], saved_nicknames(l.chat.nicknames[:]), saved_highlights(l.chat.people[:]), saved_highlights(l.chat.badges[:]), l.chat.timestamps, l.chat.highlight_staff, l.chat.hide_bots, l.chat.alternate_lines, l.chat.hide_badges, l.chat.highlight_own, l.chat.separators, l.chat.still_emotes, l.chat.chatter_count, l.chat.mention_sound, l.chat.mention_flash, l.chat.pinned_off, l.chat.prediction_off, l.chat.poll_off, l.chat.mod_buttons_off, l.chat.link_previews, l.chat_overlay, fmt.tprint(l.chat_overlay_position), fmt.tprint(l.chat_overlay_size), fmt.tprint(l.chat_overlay_background), l.chat_overlay_box, l.update_checks_off, l.skipped_version, l.language, l.language_hide, fmt.tprint(l.streamer_mode), l.chat.commands[:], saved_shortcuts(l.shortcuts), l.chat_logs, fmt.tprint(l.theme), fmt.tprint(l.accent), fmt.tprint(l.multi_view)}
+	}{LAYOUT_VERSION, l.splits, l.volume, l.muted, quality_name(l.quality), l.low_latency, l.raids_off, l.mini_player_off, l.stats, l.chat_sync, l.latency_buffer_ms, l.max_height, fmt.tprint(l.video_enhancement), l.next_clip_off, l.previews_off, l.points_off, l.normalize_audio, l.auto_quality_off, l.catch_up_off, l.smooth_motion, l.captions, fmt.tprint(l.caption_position), fmt.tprint(l.caption_size), fmt.tprint(l.caption_colour), fmt.tprint(l.caption_background), l.bonus_off, l.drops_off, l.audio_device, l.audio_delay_ms, l.stream_sort, l.start_view, l.hide_chat, l.text_size, l.notifications_off, l.notify_only, l.notify_changes, l.notify_muted[:], l.notify_chosen[:], l.chat.highlights[:], l.chat.ignored[:], l.chat.ignored_phrases[:], saved_nicknames(l.chat.nicknames[:]), saved_highlights(l.chat.people[:]), saved_highlights(l.chat.badges[:]), l.chat.timestamps, l.chat.highlight_staff, l.chat.hide_bots, l.chat.alternate_lines, l.chat.hide_badges, l.chat.highlight_own, l.chat.separators, l.chat.still_emotes, l.chat.chatter_count, l.chat.mention_sound, l.chat.mention_flash, l.chat.pinned_off, l.chat.prediction_off, l.chat.poll_off, l.chat.mod_buttons_off, l.chat.link_previews, l.chat_overlay, fmt.tprint(l.chat_overlay_position), fmt.tprint(l.chat_overlay_size), fmt.tprint(l.chat_overlay_background), l.chat_overlay_box, l.update_checks_off, l.skipped_version, l.language, l.language_hide, fmt.tprint(l.streamer_mode), l.chat.commands[:], saved_shortcuts(l.shortcuts), l.chat_logs, fmt.tprint(l.theme), fmt.tprint(l.accent), fmt.tprint(l.multi_view)}
 	data, err := json.marshal(saved, {pretty = true, use_enum_names = true}, context.temp_allocator)
 	if err != nil {
 		return
